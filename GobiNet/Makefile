@@ -1,5 +1,5 @@
 obj-m := GobiNet.o
-GobiNet-objs := GobiUSBNet.o QMIDevice.o QMI.o
+GobiNet-objs := qmap.o GobiUSBNet.o QMIDevice.o QMI.o
 KDIR := /lib/modules/$(shell uname -r)/build
 PWD := $(shell pwd)
 OUTPUTDIR=/lib/modules/`uname -r`/kernel/drivers/net/usb/

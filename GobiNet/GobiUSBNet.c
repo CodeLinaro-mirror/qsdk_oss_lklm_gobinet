@@ -4,7 +4,7 @@ FILE:
 
 DESCRIPTION:
    Qualcomm USB Network device for Gobi 3000
-   
+
 FUNCTIONS:
    GatherEndpoints
    GobiSuspend
@@ -56,6 +56,9 @@ POSSIBILITY OF SUCH DAMAGE.
 #include "Structs.h"
 #include "QMIDevice.h"
 #include "QMI.h"
+#include "qmap.h"
+#include <linux/device.h>
+#include <linux/if_arp.h>
 
 //-----------------------------------------------------------------------------
 // Definitions
@@ -77,6 +80,7 @@ int txQueueLength = 100;
 
 // Class should be created during module init, so needs to be global
 static struct class * gpClass;
+sGobiUSBNet * gpGobiDev;
 
 /*===========================================================================
 METHOD:
@@ -349,9 +353,9 @@ static int GobiNetDriverBind(
       return -ENODEV;
    }
 
-   // Verify correct interface (0 or 5)
-   if ( (pIntf->cur_altsetting->desc.bInterfaceNumber != 0)
-   &&   (pIntf->cur_altsetting->desc.bInterfaceNumber != 5) )
+   // Verify correct interface 4
+
+   if (pIntf->cur_altsetting->desc.bInterfaceNumber != 4)
    {
       DBG( "invalid interface %d\n", 
            pIntf->cur_altsetting->desc.bInterfaceNumber );
@@ -786,6 +790,9 @@ int GobiUSBNetStartXmit(
       return NETDEV_TX_BUSY;
    }
    
+   // Add qmap hdr
+    qmap_mux(pSKB, 0x81, 0);
+
    // Convert the sk_buff into a URB
 
    // Check if buffer is full
@@ -998,17 +1005,67 @@ int GobiUSBNetStop( struct net_device * pNet )
       return 0;
    }
 }
+static struct sk_buff * GobiNetDriver_tx_fixup(struct usbnet *dev, struct sk_buff *skb, gfp_t flags)
+{
+	qmap_mux(skb, 0x81, 0);
+	return skb;
+}
+
+static int GobiNetDriver_rx_fixup(struct usbnet *dev, struct sk_buff *skb_in)
+{
+	struct sk_buff *skbn;
+	struct sGobiUSBNet * pGobiDev;
+	int offset = 0;
+	int packet_len;
+	int pad_len;
+	qmap_t qhdr;
+	pGobiDev = (sGobiUSBNet *)dev->data[0];
+
+	while( offset < skb_in->len )
+	{
+		qhdr = (qmap_t) (skb_in->data + offset);
+		pad_len = qhdr->cd_rsvd_pad & 0x3f;
+		packet_len = (qhdr->pkt_len[0] << 8) | (qhdr->pkt_len[1]);
+
+		if (skb_in->data[offset] & 0x80) {
+			/* drop the packet, we do not know what to do */
+			printk("Dropping command packet\n");
+			return 1;
+		}
+		skbn = netdev_alloc_skb(dev->net, packet_len);
+		skb_put(skbn, packet_len);
+		memcpy(skbn->data, skb_in->data + offset + sizeof(struct qmap_hdr), packet_len);
+		switch (skbn->data[0] & 0xf0) {
+			case 0x40:
+				skbn->protocol = __cpu_to_be16(ETH_P_IP);
+				break;
+			case 0x60:
+				skbn->protocol = __cpu_to_be16(ETH_P_IPV6);
+				break;
+			default:
+				printk("L3 protocol decode error: 0x%02x, len %d\n",
+						skbn->data[0] & 0xf0, skbn->len);
+		}
+
+		usbnet_skb_return(dev, skbn);
+		offset += (packet_len + sizeof(struct qmap_hdr));
+
+	}
+	return 1;
+}
 
 /*=========================================================================*/
 // Struct driver_info
 /*=========================================================================*/
-static const struct driver_info GobiNetInfo = 
+static const struct driver_info GobiNetInfo =
 {
    .description   = "GobiNet Ethernet Device",
-   .flags         = FLAG_ETHER,
+   .flags         = FLAG_POINTTOPOINT | FLAG_MULTI_PACKET | FLAG_LINK_INTR,
    .bind          = GobiNetDriverBind,
    .unbind        = GobiNetDriverUnbind,
    .data          = 0,
+   .rx_fixup      = GobiNetDriver_rx_fixup,
+   .tx_fixup      = GobiNetDriver_tx_fixup,
 };
 
 /*=========================================================================*/
@@ -1018,7 +1075,7 @@ static const struct usb_device_id GobiVIDPIDTable [] =
 {
    // Gobi 3000
    { 
-      USB_DEVICE( 0x05c6, 0x920d ),
+      USB_DEVICE( 0x05c6, 0x9025 ),
       .driver_info = (unsigned long)&GobiNetInfo 
    },
    //Terminating entry
@@ -1043,8 +1100,8 @@ RETURN VALUE:
    int - 0 for success
          Negative errno for error
 ===========================================================================*/
-int GobiUSBNetProbe( 
-   struct usb_interface *        pIntf, 
+int GobiUSBNetProbe(
+   struct usb_interface *        pIntf,
    const struct usb_device_id *  pVIDPIDs )
 {
    int status;
@@ -1052,6 +1109,9 @@ int GobiUSBNetProbe(
    sGobiUSBNet * pGobiDev;
    sEndpoints * pEndpoints;
    int pipe;
+   int retval;
+   int res;
+
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION( 2,6,29 ))
    struct net_device_ops * pNetDevOps;
 #endif
@@ -1060,7 +1120,7 @@ int GobiUSBNetProbe(
    if (pEndpoints == NULL)
    {
       return -ENODEV;
-   }      
+   }
 
    status = usbnet_probe( pIntf, pVIDPIDs );
    if (status < 0)
@@ -1095,18 +1155,44 @@ int GobiUSBNetProbe(
       kfree( pEndpoints );
       return -ENOMEM;
    }
-   
+
    pDev->data[0] = (unsigned long)pGobiDev;
-   
+
    pGobiDev->mpNetDev = pDev;
    pGobiDev->mpEndpoints = pEndpoints;
 
    // Clearing endpoint halt is a magic handshake that brings 
    // the device out of low power (airplane) mode
    // NOTE: FCC verification should be done before this, if required
+   pipe = usb_rcvintpipe( pGobiDev->mpNetDev->udev,
+                           pGobiDev->mpEndpoints->mIntInEndp );
+   usb_clear_halt( pGobiDev->mpNetDev->udev, pipe );
+
+
+   pipe = usb_rcvbulkpipe( pGobiDev->mpNetDev->udev,
+                           pGobiDev->mpEndpoints->mBlkInEndp );
+   usb_clear_halt( pGobiDev->mpNetDev->udev, pipe );
    pipe = usb_sndbulkpipe( pGobiDev->mpNetDev->udev,
                            pGobiDev->mpEndpoints->mBlkOutEndp );
    usb_clear_halt( pGobiDev->mpNetDev->udev, pipe );
+
+   pipe = usb_rcvbulkpipe( pGobiDev->mpNetDev->udev,
+                           pGobiDev->mpEndpoints->mBlkInEndp );
+   usb_clear_halt( pGobiDev->mpNetDev->udev, pipe );
+   pipe = usb_sndbulkpipe( pGobiDev->mpNetDev->udev,
+                           pGobiDev->mpEndpoints->mBlkOutEndp );
+   usb_clear_halt( pGobiDev->mpNetDev->udev, pipe );
+
+   /* Set Control Line State */
+   res = usb_control_msg( pGobiDev->mpNetDev->udev,
+		usb_sndctrlpipe(pGobiDev->mpNetDev->udev, 0), 0x22,
+			USB_RECIP_INTERFACE | USB_TYPE_CLASS,
+			0, 4, NULL,0,USB_CTRL_SET_TIMEOUT);
+
+   res = usb_control_msg( pGobiDev->mpNetDev->udev,
+		usb_sndctrlpipe(pGobiDev->mpNetDev->udev, 0), 0x22,
+		USB_RECIP_INTERFACE | USB_TYPE_CLASS,
+		1, 4, NULL,0,USB_CTRL_SET_TIMEOUT);
 
    // Overload PM related network functions
 #if (LINUX_VERSION_CODE < KERNEL_VERSION( 2,6,29 ))
@@ -1130,10 +1216,18 @@ int GobiUSBNetProbe(
    pNetDevOps->ndo_open = GobiUSBNetOpen;
    pGobiDev->mpUSBNetStop = pNetDevOps->ndo_stop;
    pNetDevOps->ndo_stop = GobiUSBNetStop;
-   pNetDevOps->ndo_start_xmit = GobiUSBNetStartXmit;
-   pNetDevOps->ndo_tx_timeout = GobiUSBNetTXTimeout;
 
    pDev->net->netdev_ops = pNetDevOps;
+
+   // set RAWIP
+   pDev->net->header_ops = 0;  /* No header */
+   pDev->net->type = ARPHRD_RAWIP;
+   pDev->net->hard_header_len = 0;
+   pDev->net->addr_len = 0;
+   pDev->net->flags &= ~(IFF_BROADCAST | IFF_MULTICAST);
+   pDev->net->needed_headroom = sizeof(struct qmap_hdr);
+
+
 #endif
 
 #if (LINUX_VERSION_CODE < KERNEL_VERSION( 2,6,31 ))
@@ -1171,7 +1265,13 @@ int GobiUSBNetProbe(
       usbnet_disconnect( pIntf );
       return status;
    }
-   
+
+   /* need to sub rx URBs for the aggregation size negotiated */
+   pDev->rx_urb_size = pGobiDev->ULAggregationMaxSize;
+
+   printk("The UL Datagram size is 0x%x\n", pDev->rx_urb_size);
+
+   gpGobiDev = pGobiDev;
    // Success
    return 0;
 }
@@ -1240,7 +1340,6 @@ MODULE_VERSION( DRIVER_VERSION );
 MODULE_AUTHOR( DRIVER_AUTHOR );
 MODULE_DESCRIPTION( DRIVER_DESC );
 MODULE_LICENSE("Dual BSD/GPL");
- 
 
 #ifdef bool
 #undef bool

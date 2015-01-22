@@ -1,5 +1,5 @@
 /*===========================================================================
-FILE:
+
    QMIDevice.c
 
 DESCRIPTION:
@@ -56,7 +56,7 @@ FUNCTIONS:
       SetupQMIWDSCallback
       QMIDMSGetMEID
 
-Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+Copyright (c) 2011,2015 The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
@@ -269,7 +269,6 @@ void GobiClearDownReason(
    u8                 reason )
 {
    clear_bit( reason, &pDev->mDownReason );
-   
    if (pDev->mDownReason == 0)
    {
       netif_carrier_on( pDev->mpNetDev->net );
@@ -328,7 +327,7 @@ int ResubmitIntURB( struct urb * pIntURB )
    }
  
    // Interval needs reset after every URB completion
-   interval = (pIntURB->dev->speed == USB_SPEED_HIGH) ? 7 : 3;
+   interval = 9;
 
    // Reschedule interrupt URB
    usb_fill_int_urb( pIntURB,
@@ -690,7 +689,7 @@ int StartRead( sGobiUSBNet * pDev )
    pDev->mQMIDev.mpReadSetupPacket->mIndex = pDev->mpEndpoints->mIntfNum;
    pDev->mQMIDev.mpReadSetupPacket->mLength = DEFAULT_READ_URB_LENGTH;
 
-   interval = (pDev->mpNetDev->udev->speed == USB_SPEED_HIGH) ? 7 : 3;
+   interval = 9;
    
    // Schedule interrupt URB
    usb_fill_int_urb( pDev->mQMIDev.mpIntURB,
@@ -698,7 +697,7 @@ int StartRead( sGobiUSBNet * pDev )
                      usb_rcvintpipe( pDev->mpNetDev->udev,
                                      pDev->mpEndpoints->mIntInEndp ),
                      pDev->mQMIDev.mpIntBuffer,
-                     DEFAULT_READ_URB_LENGTH,
+		     8,
                      IntCallback,
                      pDev,
                      interval );
@@ -2582,7 +2581,7 @@ DESCRIPTION:
 
 PARAMETERS:
    pDev     [ I ] - Device specific memory
-   
+
 RETURN VALUE:
    int - 0 for success
          Negative errno for failure
@@ -2591,7 +2590,7 @@ int RegisterQMIDevice( sGobiUSBNet * pDev )
 {
    int result;
    int GobiQMIIndex = 0;
-   dev_t devno; 
+   dev_t devno;
    char * pDevName;
 
    if (pDev->mQMIDev.mbCdevIsInitialized == true)
@@ -2600,7 +2599,7 @@ int RegisterQMIDevice( sGobiUSBNet * pDev )
       dbg( "device already exists\n" );
       return -EEXIST;
    }
- 
+
    pDev->mbQMIValid = true;
 
    // Set up for QMICTL
@@ -2620,7 +2619,7 @@ int RegisterQMIDevice( sGobiUSBNet * pDev )
       pDev->mbQMIValid = false;
       return result;
    }
-   
+
    // Device is not ready for QMI connections right away
    //   Wait up to 30 seconds before failing
    if (QMIReady( pDev, 30000 ) == false)
@@ -2628,6 +2627,8 @@ int RegisterQMIDevice( sGobiUSBNet * pDev )
       DBG( "Device unresponsive to QMI\n" );
       return -ETIMEDOUT;
    }
+
+   ConfigureQMAP(pDev);
 
    // Setup WDS callback
    result = SetupQMIWDSCallback( pDev );
@@ -2642,6 +2643,7 @@ int RegisterQMIDevice( sGobiUSBNet * pDev )
    {
       return result;
    }
+
 
    // allocate and fill devno with numbers
    result = alloc_chrdev_region( &devno, 0, 1, "qcqmi" );
@@ -3203,10 +3205,10 @@ int SetupQMIWDSCallback( sGobiUSBNet * pDev )
    {
       return -ENOMEM;
    }
-   
+
    result = QMIWDSSetEventReportReq( pWriteBuffer, 
                                      writeBufferSize,
-                                     1 );
+                                     3 );
    if (result < 0)
    {
       kfree( pWriteBuffer );
@@ -3234,7 +3236,7 @@ int SetupQMIWDSCallback( sGobiUSBNet * pDev )
 
    result = QMIWDSGetPKGSRVCStatusReq( pWriteBuffer, 
                                        writeBufferSize,
-                                       2 );
+                                       4 );
    if (result < 0)
    {
       kfree( pWriteBuffer );
@@ -3283,6 +3285,188 @@ int SetupQMIWDSCallback( sGobiUSBNet * pDev )
 
    return 0;
 }
+int ConfigureQMAP(sGobiUSBNet *pDev)
+{
+   u16 WDAClientID;
+   u16 result;
+
+   if (IsDeviceValid( pDev ) == false)
+   {
+      DBG( "Invalid device\n" );
+      return -EFAULT;
+   }
+
+   result = GetClientID( pDev, QMIWDA );
+   if (result < 0)
+   {
+      return result;
+   }
+   WDAClientID = result;
+
+   /* Set QMAP */
+   result = QMIWDASetQMAP( pDev , WDAClientID);
+   if (result != 0)
+   {
+      return result;
+   }
+
+   /* Set QMAP Aggregation size*/
+   result = QMIWDASetQMAPSettings( pDev , WDAClientID);
+   if (result != 0)
+   {
+      return result;
+   }
+
+   return 0;
+}
+
+int QMIWDASetQMAPSettings( sGobiUSBNet * pDev , u16 WDAClientID)
+{
+   int result;
+   void * pWriteBuffer;
+   u16 writeBufferSize;
+   void * pReadBuffer;
+   u16 readBufferSize;
+
+   if (IsDeviceValid( pDev ) == false)
+   {
+      DBG( "Invalid device\n" );
+      return -EFAULT;
+   }
+
+   // QMI DMS Get Serial numbers Req
+   writeBufferSize = QMIWDASetDataFormatReqSettingsSize();
+   pWriteBuffer = kmalloc( writeBufferSize, GFP_KERNEL );
+   if (pWriteBuffer == NULL)
+   {
+      return -ENOMEM;
+   }
+   DBG("QMIWDASetDataFormatReq\n");
+   result = QMIWDASetDataFormatReqSettings( pWriteBuffer,
+                              writeBufferSize,
+                              2 );
+   if (result < 0)
+   {
+      kfree( pWriteBuffer );
+      return result;
+   }
+
+   result = WriteSync( pDev,
+                       pWriteBuffer,
+                       writeBufferSize,
+                       WDAClientID );
+   kfree( pWriteBuffer );
+
+   if (result < 0)
+   {
+      return result;
+   }
+
+   // QMI WDA QMAP Resp
+   result = ReadSync( pDev,
+                      &pReadBuffer,
+                      WDAClientID,
+                      2 );
+   if (result < 0)
+   {
+      return result;
+   }
+   readBufferSize = result;
+   PrintHex( pReadBuffer, readBufferSize );
+   kfree( pReadBuffer );
+
+   // Success
+   return 0;
+}
+
+
+/*===========================================================================
+METHOD:
+   QMIWDASetQMAP (Public Method)
+
+DESCRIPTION:
+   Register WDA client
+   set QMAP req and parse response
+   Release WDA client
+
+PARAMETERS:
+   pDev     [ I ] - Device specific memory
+
+RETURN VALUE:
+   None
+===========================================================================*/
+int QMIWDASetQMAP( sGobiUSBNet * pDev , u16 WDAClientID)
+{
+   int result;
+   void * pWriteBuffer;
+   u16 writeBufferSize;
+   void * pReadBuffer;
+   u16 readBufferSize;
+
+   if (IsDeviceValid( pDev ) == false)
+   {
+      DBG( "Invalid device\n" );
+      return -EFAULT;
+   }
+
+   // QMI DMS Get Serial numbers Req
+   writeBufferSize = QMIWDASetDataFormatReqSize();
+   pWriteBuffer = kmalloc( writeBufferSize, GFP_KERNEL );
+   if (pWriteBuffer == NULL)
+   {
+      return -ENOMEM;
+   }
+   DBG("QMIWDASetDataFormatReq\n");
+   result = QMIWDASetDataFormatReq( pWriteBuffer,
+                              writeBufferSize,
+                              1 );
+   if (result < 0)
+   {
+      kfree( pWriteBuffer );
+      return result;
+   }
+
+   result = WriteSync( pDev,
+                       pWriteBuffer,
+                       writeBufferSize,
+                       WDAClientID );
+   kfree( pWriteBuffer );
+
+   if (result < 0)
+   {
+      return result;
+   }
+
+   // QMI WDA QMAP Resp
+   result = ReadSync( pDev,
+                      &pReadBuffer,
+                      WDAClientID,
+                      1 );
+   if (result < 0)
+   {
+      return result;
+   }
+   readBufferSize = result;
+   PrintHex( pReadBuffer, readBufferSize );
+
+   result = QMIWDASetDataFormatResp( pReadBuffer,
+                             readBufferSize,
+                             &pDev->ULAggregationMaxDatagram,
+                             &pDev->ULAggregationMaxSize);
+
+   if (result < 0)
+   {
+   printk("Error in Resp: Aggr Max Datagrams 0x%x Aggr Max Datagram Size 0x%x\n", pDev->ULAggregationMaxDatagram, pDev->ULAggregationMaxSize);
+      return result;
+   }
+   printk("Aggr Max Datagrams 0x%x Aggr Max Datagram Size 0x%x\n", pDev->ULAggregationMaxDatagram, pDev->ULAggregationMaxSize);
+
+   kfree( pReadBuffer );
+
+   // Success
+   return 0;
+}
+
 
 /*===========================================================================
 METHOD:
@@ -3331,7 +3515,7 @@ int QMIDMSGetMEID( sGobiUSBNet * pDev )
 
    result = QMIDMSGetMEIDReq( pWriteBuffer, 
                               writeBufferSize,
-                              1 );
+                              4 );
    if (result < 0)
    {
       kfree( pWriteBuffer );
@@ -3353,7 +3537,7 @@ int QMIDMSGetMEID( sGobiUSBNet * pDev )
    result = ReadSync( pDev,
                       &pReadBuffer,
                       DMSClientID,
-                      1 );
+                      4 );
    if (result < 0)
    {
       return result;
@@ -3380,3 +3564,182 @@ int QMIDMSGetMEID( sGobiUSBNet * pDev )
    // Success
    return 0;
 }
+
+int WDSConnect(sGobiUSBNet *pDev) {
+
+   int id;
+   int result;
+   void * pWriteBuffer;
+   u16 writeBufferSize;
+   void * pReadBuffer;
+   u16 readBufferSize;
+   char res_wds[4];
+
+   // get client id
+   id = GetClientID( pDev, QMIWDS );
+
+   if (id < 0)
+       DBG("Error getting client id\n");
+
+   // set ip family pref as IPV4
+
+   writeBufferSize = sizeof( sQMUX ) + 11;
+   pWriteBuffer = kmalloc( writeBufferSize, GFP_KERNEL );
+   if (pWriteBuffer == NULL)
+   {
+       DBG("Mem alloc failed for set ip famuly pref\n");
+       return -ENOMEM;
+   }
+
+   result = QMIWDSSetIPFamilyPrefReq( pWriteBuffer,
+			writeBufferSize,
+			5);
+   if (result < 0)
+   {
+       DBG("Request setup failed for ip family pref\n");
+       kfree( pWriteBuffer );
+       return result;
+   }
+
+   result = WriteSync( pDev,
+			pWriteBuffer,
+			writeBufferSize,
+			id );
+   kfree( pWriteBuffer );
+   if (result < 0)
+   {
+       DBG("set ip family pref Failed\n");
+       return result;
+   }
+
+   result = ReadSync( pDev,
+                      &pReadBuffer,
+                      id,
+                      5 );
+   if (result < 0)
+   {
+      printk("ReadSync failed for set ip family pref\n");
+      return result;
+   }
+
+
+   // negotiate MUX ID as 0x81
+
+   writeBufferSize = sizeof( sQMUX ) + 29;
+   pWriteBuffer = kmalloc( writeBufferSize, GFP_KERNEL );
+   if (pWriteBuffer == NULL)
+   {
+       DBG("Mem alloc failed for bind mux port\n");
+       return -ENOMEM;
+   }
+
+   result = QMIWDSBindMuxPortReq( pWriteBuffer,
+			writeBufferSize,
+			6);
+   if (result < 0)
+   {
+       DBG("Request setup failed for bind mux port\n");
+       kfree( pWriteBuffer );
+       return result;
+   }
+
+   result = WriteSync( pDev,
+			pWriteBuffer,
+			writeBufferSize,
+			id );
+   kfree( pWriteBuffer );
+   if (result < 0)
+   {
+       DBG("Bind mux port Failed\n");
+       return result;
+   }
+
+   result = ReadSync( pDev,
+                      &pReadBuffer,
+                      id,
+                      6 );
+   if (result < 0)
+   {
+      printk("ReadSync failed for bind mux port\n");
+      return result;
+   }
+
+
+
+   // start the network
+   writeBufferSize = QMIWDSStartNetworkReqSize();
+   pWriteBuffer = kmalloc( writeBufferSize, GFP_KERNEL );
+   if (pWriteBuffer == NULL)
+   {
+       DBG("Mem alloc failed\n");
+       return -ENOMEM;
+   }
+
+   result = QMIWDSStartNetworkReq( pWriteBuffer,
+			writeBufferSize,
+			7);
+   if (result < 0)
+   {
+       DBG("Request setup failed\n");
+       kfree( pWriteBuffer );
+       return result;
+   }
+
+   result = WriteSync( pDev,
+			pWriteBuffer,
+			writeBufferSize,
+			id );
+   kfree( pWriteBuffer );
+   if (result < 0)
+   {
+       DBG("Connect Failed\n");
+       return result;
+   }
+
+   result = ReadSync( pDev,
+                      &pReadBuffer,
+                      id,
+                      7 );
+   if (result < 0)
+   {
+      printk("ReadSync failed\n");
+      return result;
+   }
+   readBufferSize = result;
+   result = QMIWDSStartNetworkResp( pReadBuffer,
+                               readBufferSize,
+                               res_wds,
+                               4);
+   if (result < 0)
+   {
+      DBG("QMIWDSStartNetworkResp failed\n");
+   }
+
+   kfree( pReadBuffer );
+
+   // Send SetControlLineState request (USB_CDC)
+   //   Required for Autoconnect
+   result = usb_control_msg( pDev->mpNetDev->udev,
+                             usb_sndctrlpipe( pDev->mpNetDev->udev, 0 ),
+                             0x22,
+                             0x21,
+                             1, // DTR present
+                             pDev->mpEndpoints->mIntfNum,
+                             NULL,
+                             0,
+                             100 );
+   if (result < 0)
+   {
+       DBG( "Bad SetControlLineState status %d\n", result );
+       return result;
+   }
+
+   return id;
+
+}
+
+void WDSDisConnect(int id, sGobiUSBNet *pDev)
+{
+   ReleaseClientID( pDev, id );
+}
+
