@@ -21,7 +21,7 @@ FUNCTIONS:
    GobiUSBNetModInit
    GobiUSBNetModExit
 
-Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+Copyright (c) 2011,2015 The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
@@ -1246,10 +1246,10 @@ MODULE_LICENSE("Dual BSD/GPL");
 #undef bool
 #endif
 
-module_param( debug, bool, S_IRUGO | S_IWUSR );
+module_param( debug, int, S_IRUGO | S_IWUSR );
 MODULE_PARM_DESC( debug, "Debuging enabled or not" );
 
-module_param( interruptible, bool, S_IRUGO | S_IWUSR );
+module_param( interruptible, int, S_IRUGO | S_IWUSR );
 MODULE_PARM_DESC( interruptible, "Listen for and return on user interrupt" );
 
 module_param( txQueueLength, int, S_IRUGO | S_IWUSR );
