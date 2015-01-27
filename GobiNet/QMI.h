@@ -38,7 +38,7 @@ FUNCTIONS:
       QMIWDSEventResp
       QMIDMSGetMEIDResp
 
-Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+Copyright (c) 2011,2015 The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
@@ -76,6 +76,7 @@ POSSIBILITY OF SUCH DAMAGE.
 #define QMICTL 0
 #define QMIWDS 1
 #define QMIDMS 2
+#define QMIWDA 0x1A
 
 #define u8        unsigned char
 #define u16       unsigned short
@@ -179,6 +180,12 @@ u16 QMIWDSGetPKGSRVCStatusReqSize( void );
 // Get size of buffer needed for QMUX + QMIDMSGetMEIDReq
 u16 QMIDMSGetMEIDReqSize( void );
 
+// Get size of buffer needed for QMUX + QMIWDASetDataFormatReq
+u16 QMIWDASetDataFormatReqSize( void );
+u16 QMIWDASetDataFormatReqSettingsSize( void );
+
+u16 QMIWDSStartNetworkReqSize(void);
+
 /*=========================================================================*/
 // Fill Buffers with QMI requests
 /*=========================================================================*/
@@ -221,6 +228,35 @@ int QMIDMSGetMEIDReq(
    u16      buffSize,
    u16      transactionID );
 
+// Fill buffer with QMI WDA QMAP Request
+int QMIWDASetDataFormatReq(
+   void *   pBuffer,
+   u16      buffSize,
+   u16      transactionID );
+
+int QMIWDASetDataFormatReqSettings(
+   void *   pBuffer,
+   u16      buffSize,
+   u16      transactionID );
+
+
+
+int QMIWDSStartNetworkReq(
+   void *   pBuffer,
+   u16      buffSize,
+   u16      transactionID );
+
+int QMIWDSSetIPFamilyPrefReq(
+   void *   pBuffer,
+   u16      buffSize,
+   u16      transactionID );
+
+int QMIWDSBindMuxPortReq(
+   void *   pBuffer,
+   u16      buffSize,
+   u16      transactionID );
+
+
 /*=========================================================================*/
 // Parse data from QMI responses
 /*=========================================================================*/
@@ -252,10 +288,26 @@ int QMIWDSEventResp(
    bool *   pbLinkState,
    bool *   pbReconfigure );
 
+int QMIWDASetDataFormatResp(
+   void *   pBuffer,
+   u16      buffSize,
+   u32 *    ULDatagram,
+   u32 *    ULDatagramSize );
+
+
 // Parse the QMI DMS Get Serial Numbers Resp
 int QMIDMSGetMEIDResp(
    void *   pBuffer,
    u16      buffSize,
    char *   pMEID,
    int      meidSize );
+
+int QMIWDSStartNetworkResp(
+   void *   pBuffer,
+   u16      buffSize,
+   char *   pMEID,
+   int      meidSize );
+
+
+int ConfigureQMAP(sGobiUSBNet *pDev);
 

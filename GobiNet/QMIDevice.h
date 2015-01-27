@@ -56,7 +56,7 @@ FUNCTIONS:
       SetupQMIWDSCallback
       QMIDMSGetMEID
 
-Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+Copyright (c) 2011,2015 The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
@@ -106,6 +106,10 @@ bool IsDeviceValid( sGobiUSBNet * pDev );
 void PrintHex(
    void *         pBuffer,
    u16            bufSize );
+void PrintHex_RX(
+   void *         pBuffer,
+   u16            bufSize );
+
 
 // Sets mDownReason and turns carrier off
 void GobiSetDownReason(
@@ -312,5 +316,9 @@ int SetupQMIWDSCallback( sGobiUSBNet * pDev );
 // Register client, send req and parse MEID response, release client
 int QMIDMSGetMEID( sGobiUSBNet * pDev );
 
+// Register client, Set QMAP req and parse response, release client
+int QMIWDASetQMAP( sGobiUSBNet * pDev , u16 ClientID);
+int QMIWDASetQMAPSettings( sGobiUSBNet * pDev , u16 ClientID);
 
-
+int WDSConnect(sGobiUSBNet *pDev);
+void WDSDisConnect(int id, sGobiUSBNet *pDev);

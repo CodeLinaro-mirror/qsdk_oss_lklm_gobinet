@@ -29,7 +29,7 @@ FUNCTIONS:
       QMIWDSEventResp
       QMIDMSGetMEIDResp
 
-Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+Copyright (c) 2011,2015 The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
@@ -60,8 +60,8 @@ POSSIBILITY OF SUCH DAMAGE.
 //---------------------------------------------------------------------------
 // Include Files
 //---------------------------------------------------------------------------
+#include "QMIDevice.h"
 #include "QMI.h"
-
 /*=========================================================================*/
 // Get sizes of buffers needed by QMI requests
 /*=========================================================================*/
@@ -123,7 +123,7 @@ RETURN VALUE:
 ===========================================================================*/
 u16 QMICTLReadyReqSize( void )
 {
-   return sizeof( sQMUX ) + 6;
+   return sizeof( sQMUX ) + 10;
 }
 
 /*===========================================================================
@@ -156,6 +156,18 @@ u16 QMIWDSGetPKGSRVCStatusReqSize( void )
    return sizeof( sQMUX ) + 7;
 }
 
+u16 QMIWDSStartNetworkReqSize( void )
+{
+   return sizeof( sQMUX ) + 7;
+}
+u16 QMIWDASetDataFormatReqSettingsSize( void )
+{
+   return sizeof( sQMUX ) + 11;
+}
+u16 QMIWDASetDataFormatReqSize( void )
+{
+   return sizeof( sQMUX ) + 57;
+}
 /*===========================================================================
 METHOD:
    QMIDMSGetMEIDReqSize (Public Method)
@@ -538,10 +550,16 @@ int QMICTLReadyReq(
    // Message ID
    *(u16 *)(pBuffer + sizeof( sQMUX ) + 2) = 0x0021;
    // Size of TLV's
-   *(u16 *)(pBuffer + sizeof( sQMUX ) + 4) = 0x0000;
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 4) = 0x0004;
 
+	// Link Layer protocol
+	*(u8 *)(pBuffer + sizeof( sQMUX ) + 6)  = 0x01;
+	// Size
+	*(u16 *)(pBuffer + sizeof( sQMUX ) + 7) = 0x0001;
+	// IP is enabled
+	*(u8 *)(pBuffer + sizeof( sQMUX ) + 9) = 0xFF;
    // success
-   return sizeof( sQMUX ) + 6;
+   return sizeof( sQMUX ) + 10;
 }
 
 /*===========================================================================
@@ -590,6 +608,116 @@ int QMIWDSSetEventReportReq(
 
    // success
    return sizeof( sQMUX ) + 15;
+}
+int QMIWDASetDataFormatReqSettings(
+		void *   pBuffer,
+		u16      buffSize,
+		u16      transactionID )
+{
+	if (pBuffer == 0 || buffSize < QMIWDASetDataFormatReqSettingsSize() )
+	{
+		return -ENOMEM;
+	}
+
+	// QMI WDA SET DATA FORMAT REQ
+	// Request
+	*(u8 *)(pBuffer + sizeof( sQMUX ))  = 0x00;
+	// Transaction ID
+	*(u16 *)(pBuffer + sizeof( sQMUX ) + 1) = transactionID;
+	// Message ID
+	*(u16 *)(pBuffer + sizeof( sQMUX ) + 3) = 0x002B;
+	// Size of TLV's
+	//*(u16 *)(pBuffer + sizeof( sQMUX ) + 5) = 0x001C;
+	*(u16 *)(pBuffer + sizeof( sQMUX ) + 5) = 0x0004;
+	*(u8 *)(pBuffer + sizeof( sQMUX ) + 7)  = 0x10;
+	*(u16 *)(pBuffer + sizeof( sQMUX ) + 8) = 0x0001;
+	*(u8 *)(pBuffer + sizeof( sQMUX ) + 10)  = 0x01;
+
+	// success
+	return sizeof( sQMUX ) + 11;
+}
+
+
+/*===========================================================================
+METHOD:
+   QMIWDASetDataFormatReq(Public Method)
+
+DESCRIPTION:
+   Negotiating QMAP UL Data Aggregation protocol
+
+PARAMETERS
+   pBuffer         [ 0 ] - Buffer to be filled
+   buffSize        [ I ] - Size of pBuffer
+   transactionID   [ I ] - Transaction ID
+
+RETURN VALUE:
+   int - Positive for resulting size of pBuffer
+         Negative errno for error
+===========================================================================*/
+int QMIWDASetDataFormatReq(
+		void *   pBuffer,
+		u16      buffSize,
+		u16      transactionID )
+{
+	if (pBuffer == 0 || buffSize < QMIWDASetDataFormatReqSize() )
+	{
+		return -ENOMEM;
+	}
+
+	// QMI WDA SET DATA FORMAT REQ
+	// Request
+	*(u8 *)(pBuffer + sizeof( sQMUX ))  = 0x00;
+	// Transaction ID
+	*(u16 *)(pBuffer + sizeof( sQMUX ) + 1) = transactionID;
+	// Message ID
+	*(u16 *)(pBuffer + sizeof( sQMUX ) + 3) = 0x0020;
+	// Size of TLV's
+	//*(u16 *)(pBuffer + sizeof( sQMUX ) + 5) = 0x001C;
+	*(u16 *)(pBuffer + sizeof( sQMUX ) + 5) = 0x0032;
+	*(u8 *)(pBuffer + sizeof( sQMUX ) + 7)  = 0x10;
+	*(u16 *)(pBuffer + sizeof( sQMUX ) + 8) = 0x0001;
+	*(u8 *)(pBuffer + sizeof( sQMUX ) + 10)  = 0x00;
+	// Link Layer protocol
+	*(u8 *)(pBuffer + sizeof( sQMUX ) + 11)  = 0x11;
+	// Size
+	*(u16 *)(pBuffer + sizeof( sQMUX ) + 12) = 0x0004;
+	// IP is enabled
+	*(u32 *)(pBuffer + sizeof( sQMUX ) + 14) = 0x00000002;
+	// UL Data aggregation protocol
+	*(u8 *)(pBuffer + sizeof( sQMUX ) + 18)  = 0x12;
+	// Size
+	*(u16 *)(pBuffer + sizeof( sQMUX ) + 19) = 0x0004;
+	// UL QMAP is enabled
+	*(u32 *)(pBuffer + sizeof( sQMUX ) + 21) = 0x00000005;
+
+	// DL Data aggregation protocol
+	*(u8 *)(pBuffer + sizeof( sQMUX ) + 25)  = 0x13;
+	// Size
+	*(u16 *)(pBuffer + sizeof( sQMUX ) + 26) = 0x0004;
+	// DL QMAP is enabled
+	*(u32 *)(pBuffer + sizeof( sQMUX ) + 28) = 0x00000005;
+	// DL Data aggregation Max datagrams
+	*(u8 *)(pBuffer + sizeof( sQMUX ) + 32)  = 0x15;
+	// Size
+	*(u16 *)(pBuffer + sizeof( sQMUX ) + 33) = 0x0004;
+	// Datagram is set as 32768
+	*(u32 *)(pBuffer + sizeof( sQMUX ) + 35) = 0x00000020;
+	// DL Data aggregation Max datagrams
+	*(u8 *)(pBuffer + sizeof( sQMUX ) + 39)  = 0x16;
+	// Size
+	*(u16 *)(pBuffer + sizeof( sQMUX ) + 40) = 0x0004;
+	// Datagram is set as 32768
+	*(u32 *)(pBuffer + sizeof( sQMUX ) + 42) = 0x00008000;
+
+	// DL Data aggregation Max datagrams
+	*(u8 *)(pBuffer + sizeof( sQMUX ) + 46)  = 0x17;
+	// Size
+	*(u16 *)(pBuffer + sizeof( sQMUX ) + 47) = 0x0008;
+	// Datagram is set as 32768
+	*(u32 *)(pBuffer + sizeof( sQMUX ) + 49) = 0x00000002;
+	*(u32 *)(pBuffer + sizeof( sQMUX ) + 53) = 0x00000004;
+	// success
+	return sizeof( sQMUX ) + 57;
 }
 
 /*===========================================================================
@@ -864,7 +992,7 @@ int QMIWDSEventResp(
       GetTLV( pBuffer, buffSize, 0x1A, (void*)pRXBytesOk, 8 );
    }
    // QMI WDS Get PKG SRVC Status Resp
-   else if (result == 0x22)
+   else if ((result == 0x22)|| (result == 0x20))
    {
       result = GetTLV( pBuffer, buffSize, 0x01, &pktStatusRead[0], 2 );
       // 1 or 2 bytes may be received
@@ -896,6 +1024,7 @@ int QMIWDSEventResp(
          return result;
       }
    }
+
    else
    {
       return -EFAULT;
@@ -957,7 +1086,185 @@ int QMIDMSGetMEIDResp(
    {
       return -EFAULT;
    }
+   return 0;
+}
+
+int QMIWDASetDataFormatResp(
+   void *   pBuffer,
+   u16      buffSize,
+   u32 *    ULDatagram,
+   u32 *    ULDatagramSize )
+{
+   int result;
+
+   // Ignore QMUX and SDU
+   u8 offset = sizeof( sQMUX ) + 3;
+
+   if (pBuffer == 0 || buffSize < offset ||
+   ULDatagram == 0
+   || ULDatagramSize == 0)
+   {
+      return -ENOMEM;
+   }
+
+   pBuffer = pBuffer + offset;
+   buffSize -= offset;
+
+   result = GetQMIMessageID( pBuffer, buffSize );
+   if (result != 0x20)
+   {
+      return -EFAULT;
+   }
+
+   result = ValidQMIMessage( pBuffer, buffSize );
+   if (result != 0)
+   {
+      return -EFAULT;
+   }
+
+   result = GetTLV( pBuffer, buffSize, 0x15, (void*)ULDatagram, 4 );
+   if (result != 4)
+   {
+      return -EFAULT;
+   }
+
+   result = GetTLV( pBuffer, buffSize, 0x16, (void*)ULDatagramSize, 4 );
+   if (result != 4)
+   {
+      return -EFAULT;
+   }
 
    return 0;
 }
+int QMIWDSStartNetworkReq(
+   void *   pBuffer,
+   u16      buffSize,
+   u16      transactionID )
+{
+   if (pBuffer == 0)
+   {
+      return -ENOMEM;
+   }
+
+   // QMI WDS Get PKG SRVC Status REQ
+   // Request
+   *(u8 *)(pBuffer + sizeof( sQMUX ))  = 0x00;
+   // Transaction ID
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 1) = transactionID;
+   // Message ID
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 3) = 0x0020;
+   // Size of TLV's
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 5) = 0x0000;
+
+   // success
+   return sizeof( sQMUX ) + 7;
+}
+
+int QMIWDSStartNetworkResp(
+   void *   pBuffer,
+   u16      buffSize,
+   char *   pMEID,
+   int      meidSize )
+{
+   int result;
+
+   // Ignore QMUX and SDU
+   u8 offset = sizeof( sQMUX ) + 3;
+
+   pBuffer = pBuffer + offset;
+   buffSize -= offset;
+
+   result = GetQMIMessageID( pBuffer, buffSize );
+   if (result != 0x20)
+   {
+      printk("GetQMIMessageID failed\n");
+      return -EFAULT;
+   }
+
+   result = ValidQMIMessage( pBuffer, buffSize );
+   if (result != 0)
+   {
+      printk("ValidQMIMessage failed\n");
+      return -EFAULT;
+   }
+
+   result = GetTLV( pBuffer, buffSize, 0x1, (void*)pMEID, 4 );
+   if (result < 0 )
+   {
+      printk("GetTLV\n");
+      return result;
+   }
+
+   return 0;
+}
+
+
+int QMIWDSSetIPFamilyPrefReq(
+   void *   pBuffer,
+   u16      buffSize,
+   u16      transactionID )
+{
+   if (pBuffer == 0)
+   {
+      return -ENOMEM;
+   }
+
+   // QMI WDS Set Ip family pref REQ
+   // Request
+   *(u8 *)(pBuffer + sizeof( sQMUX ))  = 0x00;
+   // Transaction ID
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 1) = transactionID;
+   // Message ID
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 3) = 0x004D;
+   // Size of TLV's
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 5) = 0x0004;
+   // IP pref msg id, len and value as IPv4
+   *(u8 *)(pBuffer + sizeof( sQMUX ) + 7)  = 0x01;
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 8)  = 0x0001;
+   *(u8 *)(pBuffer + sizeof( sQMUX ) + 10)  = 0x04; /*IPv4*/
+
+   // success
+   return sizeof( sQMUX ) + 11;
+}
+
+int QMIWDSBindMuxPortReq(
+   void *   pBuffer,
+   u16      buffSize,
+   u16      transactionID )
+{
+   if (pBuffer == 0)
+   {
+      return -ENOMEM;
+   }
+
+   // QMI WDS BIND_MUX_DATA_PORT
+
+   // Request
+   *(u8 *)(pBuffer + sizeof( sQMUX ))  = 0x00;
+   // Transaction ID
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 1) = transactionID;
+   // Message ID
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 3) = 0x00a2;
+   // Size of TLV's
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 5) = 0x0016;
+   // ep type, len as 8 and value as HSUSB, Ifc number as 4
+   *(u8 *)(pBuffer + sizeof( sQMUX ) + 7)  = 0x10;
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 8)  = 0x0008;
+   *(u32 *)(pBuffer + sizeof( sQMUX ) + 10)  = 0x00000002; //HSUSB
+   *(u32 *)(pBuffer + sizeof( sQMUX ) + 14)  = 0x00000004; //Interface Num
+   // muxid , value is 0x81
+   *(u8 *)(pBuffer + sizeof( sQMUX ) + 18)  = 0x11;
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 19)  = 0x0001;
+   *(u8 *)(pBuffer + sizeof( sQMUX ) + 21)  = 0x81;
+
+   // client type as tethered
+   *(u8 *)(pBuffer + sizeof( sQMUX ) + 22)  = 0x13;
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 23)  = 0x0004;
+   *(u8 *)(pBuffer + sizeof( sQMUX ) + 25)  = 0x00000001; //teathered
+
+
+   // success
+   return sizeof( sQMUX ) + 29;
+}
+
 

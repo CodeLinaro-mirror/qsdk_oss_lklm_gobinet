@@ -321,7 +321,7 @@ typedef struct sGobiUSBNet
    /* Pointers to usbnet_open and usbnet_stop functions */
    int                  (* mpUSBNetOpen)(struct net_device *);
    int                  (* mpUSBNetStop)(struct net_device *);
-   
+
    /* Reason(s) why interface is down */
    /* Used by Gobi*DownReason */
    unsigned long          mDownReason;
@@ -338,10 +338,13 @@ typedef struct sGobiUSBNet
 
    /* Device MEID */
    char                   mMEID[14];
-   
+
    /* AutoPM thread */
    sAutoPM                mAutoPM;
 
+   /*QMAP DL Aggregation information */
+   unsigned int		ULAggregationMaxDatagram;
+   unsigned int 	ULAggregationMaxSize;
 } sGobiUSBNet;
 
 /*=========================================================================*/
@@ -354,7 +357,7 @@ typedef struct sQMIFilpStorage
 {
    /* Client ID */
    u16                  mClientID;
-   
+
    /* Device pointer */
    sGobiUSBNet *        mpDev;
 
