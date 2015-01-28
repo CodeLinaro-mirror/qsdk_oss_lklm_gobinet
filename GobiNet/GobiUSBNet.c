@@ -1109,7 +1109,6 @@ int GobiUSBNetProbe(
    sGobiUSBNet * pGobiDev;
    sEndpoints * pEndpoints;
    int pipe;
-   int retval;
    int res;
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION( 2,6,29 ))
