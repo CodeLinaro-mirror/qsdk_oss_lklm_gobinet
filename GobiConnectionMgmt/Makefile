@@ -1,5 +1,5 @@
 INCLUDES=-I ../Core -I ../Shared -lrt -L. -lCore
-CXXFLAGS=-m32 -march=i386 -Wunused-variable 
+CXXFLAGS=-m32 -march=i386 -Wunused-variable --std=c++11
 LDFLAGS=-melf_i386
 DEBUGFLAGS=-g3 -D DEBUG
 INCLUDEFILES=../Core/Comm.h \
