@@ -6947,7 +6947,7 @@ struct sDMSSetEventReportRequest_PRLInit
 // Structure to describe indication TLV 0x10 for DMS EventReport
 struct sDMSEventReportIndication_PowerState
 {
-   eQMIDMSPowerSources mPowerSource:1;
+   eQMIDMSPowerSources mPowerSource;
    bool mBatteryConnected:1;
    bool mBatteryCharging:1;
    bool mPowerFault:1;
@@ -7126,7 +7126,7 @@ struct sDMSGetDeviceSerialNumbersResponse_MEID
 // Structure to describe response TLV 0x01 for DMSGetPowerState()
 struct sDMSGetPowerStateResponse_PowerState
 {
-   eQMIDMSPowerSources mPowerSource:1;
+   eQMIDMSPowerSources mPowerSource;
    bool mBatteryConnected:1;
    bool mBatteryCharging:1;
    bool mPowerFault:1;
@@ -8158,10 +8158,10 @@ struct sNASPerformNetworkScanResponse_NetworkInfo
    {
       UINT16 mMobileCountryCode;
       UINT16 mMobileNetworkCode;
-      eQMINASInUseStates mInUseStatus:2;
-      eQMINASRoamingStates mRoamingStatus:2;
-      eQMINASForbiddenStates mForbiddenStatus:2;
-      eQMINASPreferredStates mPreferredStatus:2;
+      eQMINASInUseStates mInUseStatus;
+      eQMINASRoamingStates mRoamingStatus;
+      eQMINASForbiddenStates mForbiddenStatus;
+      eQMINASPreferredStates mPreferredStatus;
       UINT8 mDescriptionLength;
    
       // This array must be the size specified by mDescriptionLength
@@ -8874,7 +8874,7 @@ struct sNASSetTechnologyPreferenceRequest_Preference
    union uValOfTechnology
    {
       // Always present
-      eQMINASTechPrefs mTechnology:2;
+      eQMINASTechPrefs mTechnology;
 
       // If the value of mTechnology == 1
       struct sTechnologyIs1
@@ -8933,7 +8933,7 @@ struct sNASGetTechnologyPreferenceResponse_ActivePreference
    union uValOfTechnology
    {
       // Always present
-      eQMINASTechPrefs mTechnology:2;
+      eQMINASTechPrefs mTechnology;
 
       // If the value of mTechnology == 1
       struct sTechnologyIs1
@@ -8992,7 +8992,7 @@ struct sNASGetTechnologyPreferenceResponse_PersistentPreference
    union uValOfTechnology
    {
       // Always present
-      eQMINASTechPrefs mTechnology:2;
+      eQMINASTechPrefs mTechnology;
 
       // If the value of mTechnology == 1
       struct sTechnologyIs1
