@@ -938,6 +938,7 @@ int GobiUSBNetOpen( struct net_device * pNet )
 #else
          usb_autopm_put_interface( pGobiDev->mpIntf );
 #endif
+         pGobiDev->nssctx = nss_create_virt_if(pNet);
       }
    }
    else
@@ -998,6 +999,9 @@ int GobiUSBNetStop( struct net_device * pNet )
    // Pass to usbnet_stop, if defined
    if (pGobiDev->mpUSBNetStop != NULL)
    {
+      if(pGobiDev->nssctx){
+         nss_destroy_virt_if(pGobiDev->nssctx);
+      }
       return pGobiDev->mpUSBNetStop( pNet );
    }
    else
@@ -1019,6 +1023,7 @@ static int GobiNetDriver_rx_fixup(struct usbnet *dev, struct sk_buff *skb_in)
 	int packet_len;
 	int pad_len;
 	qmap_t qhdr;
+	struct ethhdr *eth;
 	pGobiDev = (sGobiUSBNet *)dev->data[0];
 
 	while( offset < skb_in->len )
@@ -1035,6 +1040,23 @@ static int GobiNetDriver_rx_fixup(struct usbnet *dev, struct sk_buff *skb_in)
 		skbn = netdev_alloc_skb(dev->net, packet_len);
 		skb_put(skbn, packet_len);
 		memcpy(skbn->data, skb_in->data + offset + sizeof(struct qmap_hdr), packet_len);
+		if (pGobiDev->nssctx)
+		{
+			eth = (struct ethhdr *)skb_push(skbn,ETH_HLEN);
+			memcpy(eth->h_dest, dev->net->dev_addr, ETH_ALEN);
+			memcpy(eth->h_source, dev->net->broadcast, ETH_ALEN);
+			eth->h_proto = __cpu_to_be16(ETH_P_IP);
+			skbn->protocol = eth_type_trans(skbn, dev->net);
+			skbn->dev = dev->net;
+			if (nss_tx_virt_if_rxbuf(pGobiDev->nssctx, skbn) == NSS_TX_SUCCESS)
+			{
+				offset += (packet_len + sizeof(struct qmap_hdr));
+				continue;
+			} else {
+				skb_pull(skbn,ETH_HLEN);
+			}
+		}
+
 		switch (skbn->data[0] & 0xf0) {
 			case 0x40:
 				skbn->protocol = __cpu_to_be16(ETH_P_IP);
