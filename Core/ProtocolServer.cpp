@@ -237,7 +237,7 @@ void * ScheduleThread( PVOID pArg )
                 " Error %d: %s\n",
                 nRet,
                 strerror( nRet ) );
-         return false;
+         return NULL;
       }
    }
 
