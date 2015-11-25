@@ -3,9 +3,9 @@ FILE:
    GobiConnectionMgmtExports.cpp
 
 DESCRIPTION:
-   QUALCOMM Gobi 5000 Connection Management API exports
+   QTI Gobi 5000 Connection Management API exports
 
-Copyright (c) 2013, The Linux Foundation. All rights reserved.
+Copyright (c) 2013-2015, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
@@ -37,7 +37,6 @@ POSSIBILITY OF SUCH DAMAGE.
 //---------------------------------------------------------------------------
 #include "StdAfx.h"
 #include "GobiConnectionMgmt.h"
-
 //---------------------------------------------------------------------------
 // Definitions
 //---------------------------------------------------------------------------
@@ -473,6 +472,46 @@ ULONG WDSGetSupportedFields(
 
    ULONG svcID = 1;
    ULONG msgID = 31;
+   return pAPI->Send( svcID, msgID, to, inLen, pIn, pOutLen, pOut );
+}
+
+/*===========================================================================
+METHOD:
+   WDSMuxBinding
+
+DESCRIPTION:
+   The function set up data port mux binding and returns the response
+
+PARAMETERS:
+   handle      [ I ] - Gobi interface handle
+   to          [ I ] - Timeout for transaction (in milliseconds)
+   inLen       [ I ] - Length of input buffer
+   pIn         [ I ] - Input buffer
+   pOutLen     [I/O] - Upon input the maximum number of BYTEs pOut can
+                       contain, upon output the number of BYTEs copied
+                       to pOut
+   pOut        [ O ] - Output buffer
+
+RETURN VALUE:
+   ULONG - Return code
+===========================================================================*/
+ULONG WDSMuxBinding(
+   GOBIHANDLE                 handle,
+   ULONG                      to,
+   ULONG                      inLen,
+   const BYTE *               pIn,
+   ULONG *                    pOutLen,
+   BYTE *                     pOut )
+{
+   cGobiConnectionMgmt * pAPI = gDLL.GetAPI( handle );
+   if (pAPI == 0)
+   {
+      printf("WDSMuxBinding: eGOBI_ERR_INTERNAL \n");
+      return (ULONG)eGOBI_ERR_INTERNAL;
+   }
+
+   ULONG svcID = 1;
+   ULONG msgID = 162;
    return pAPI->Send( svcID, msgID, to, inLen, pIn, pOutLen, pOut );
 }
 

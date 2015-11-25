@@ -3,9 +3,9 @@ FILE:
    Gobi3000TranslationWDS.cpp
 
 DESCRIPTION:
-   QUALCOMM Translation for Gobi 3000 (WDS Service)
+   QTI Translation for Gobi 3000 (WDS Service)
 
-Copyright (c) 2013, The Linux Foundation. All rights reserved.
+Copyright (c) 2013-2015, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
@@ -1471,6 +1471,8 @@ ULONG PackGetIPAddress(
 
    // Set the value
    pTLVx10->mIPAddress = true;
+   pTLVx10->mDNSAddress = true;
+   pTLVx10->mGatewayInfo = true;
 
    offset += tlvx10Sz;
    *pOutLen = offset;
@@ -1526,6 +1528,107 @@ ULONG ParseGetIPAddress(
    // If no IP address is found, fail
    return rc;
 }
+
+
+/*===========================================================================
+METHOD:
+   ParseGetSubnetMask
+
+DESCRIPTION:
+   This function returns the current packet data session subnet mask
+
+PARAMETERS:
+   inLen             [ I ] - Length of input buffer
+   pIn               [ I ] - Input buffer
+   pIPAddress        [ O ] - Assigned IPv4 address
+
+RETURN VALUE:
+   ULONG - Return code
+===========================================================================*/
+ULONG ParseGetSubnetMask(
+   ULONG                      inLen,
+   const BYTE *               pIn,
+   ULONG *                    pSubnetMask )
+{
+   // Validate arguments
+   if (pIn == 0 || pSubnetMask == 0)
+   {
+      return eGOBI_ERR_INVALID_ARG;
+   }
+
+   // Find the subnet mask
+   const sWDSGetDefaultSettingsResponse_SubnetMask * pTLVx21;
+   ULONG outLenx21;
+   ULONG rc = GetTLV( inLen, pIn, 0x21, &outLenx21, (const BYTE **)&pTLVx21 );
+   if (rc == eGOBI_ERR_NONE)
+   {
+      if (outLenx21 < sizeof( sWDSGetDefaultSettingsResponse_SubnetMask ))
+      {
+         return eGOBI_ERR_MALFORMED_RSP;
+      }
+
+      ULONG ip0 = pTLVx21->mIPV4Address[0];
+      ULONG ip1 = pTLVx21->mIPV4Address[1] << 8;
+      ULONG ip2 = pTLVx21->mIPV4Address[2] << 16;
+      ULONG ip3 = pTLVx21->mIPV4Address[3] << 24;
+
+      *pSubnetMask = (ip0 | ip1 | ip2 | ip3);
+   }
+
+   // If no subnet mask is found, fail
+   return rc;
+}
+
+/*===========================================================================
+METHOD:
+   ParseGetGateway
+
+DESCRIPTION:
+   This function returns the current packet data session gateway
+
+PARAMETERS:
+   inLen             [ I ] - Length of input buffer
+   pIn               [ I ] - Input buffer
+   pIPAddress        [ O ] - Assigned IPv4 address
+
+RETURN VALUE:
+   ULONG - Return code
+===========================================================================*/
+ULONG ParseGetGateway(
+   ULONG                      inLen,
+   const BYTE *               pIn,
+   ULONG *                    pGateway )
+{
+   // Validate arguments
+   if (pIn == 0 || pGateway == 0)
+   {
+      return eGOBI_ERR_INVALID_ARG;
+   }
+
+   // Find the subnet mask
+   const sWDSGetDefaultSettingsResponse_Gateway * pTLVx20;
+   ULONG outLenx20;
+   ULONG rc = GetTLV( inLen, pIn, 0x20, &outLenx20, (const BYTE **)&pTLVx20 );
+   if (rc == eGOBI_ERR_NONE)
+   {
+      if (outLenx20 < sizeof( sWDSGetDefaultSettingsResponse_Gateway ))
+      {
+         return eGOBI_ERR_MALFORMED_RSP;
+      }
+
+      ULONG ip0 = pTLVx20->mIPV4Address[0];
+      ULONG ip1 = pTLVx20->mIPV4Address[1] << 8;
+      ULONG ip2 = pTLVx20->mIPV4Address[2] << 16;
+      ULONG ip3 = pTLVx20->mIPV4Address[3] << 24;
+
+      *pGateway = (ip0 | ip1 | ip2 | ip3);
+   }
+
+   // If no gateway is found, fail
+   return rc;
+}
+
+
 
 /*===========================================================================
 METHOD:
@@ -3397,39 +3500,38 @@ ULONG ParseGetDNSSettings(
    }
 
    // Find the Primary DNS
-   const sWDSGetDNSSettingResponse_PrimaryDNS * pTLVx10;
-   ULONG outLenx10;
-   ULONG rc = GetTLV( inLen, pIn, 0x10, &outLenx10, (const BYTE **)&pTLVx10 );
+   const sWDSGetDNSSettingResponse_PrimaryDNS * pTLVx15;
+   ULONG outLenx15;
+   ULONG rc = GetTLV( inLen, pIn, 0x15, &outLenx15, (const BYTE **)&pTLVx15 );
    if (rc == eGOBI_ERR_NONE)
    {
-      if (outLenx10 < sizeof( sWDSGetDNSSettingResponse_PrimaryDNS ))
+      if (outLenx15 < sizeof( sWDSGetDNSSettingResponse_PrimaryDNS ))
       {
          return eGOBI_ERR_MALFORMED_RSP;
       }
 
-      ULONG ip0 = pTLVx10->mIPV4Address[0];
-      ULONG ip1 = pTLVx10->mIPV4Address[1] << 8;
-      ULONG ip2 = pTLVx10->mIPV4Address[2] << 16;
-      ULONG ip3 = pTLVx10->mIPV4Address[3] << 24;
-
+      ULONG ip0 = pTLVx15->mIPV4Address[0];
+      ULONG ip1 = pTLVx15->mIPV4Address[1] << 8;
+      ULONG ip2 = pTLVx15->mIPV4Address[2] << 16;
+      ULONG ip3 = pTLVx15->mIPV4Address[3] << 24;
       *pPrimaryDNS = (ip0 | ip1 | ip2 | ip3);
    }
 
    // Find the Secondary DNS
-   const sWDSGetDNSSettingResponse_SecondaryDNS * pTLVx11;
-   ULONG outLenx11;
-   rc = GetTLV( inLen, pIn, 0x11, &outLenx11, (const BYTE **)&pTLVx11 );
+   const sWDSGetDNSSettingResponse_SecondaryDNS * pTLVx16;
+   ULONG outLenx16;
+   rc = GetTLV( inLen, pIn, 0x16, &outLenx16, (const BYTE **)&pTLVx16 );
    if (rc == eGOBI_ERR_NONE)
    {
-      if (outLenx11 < sizeof( sWDSGetDNSSettingResponse_SecondaryDNS ))
+      if (outLenx16 < sizeof( sWDSGetDNSSettingResponse_SecondaryDNS ))
       {
          return eGOBI_ERR_MALFORMED_RSP;
       }
 
-      ULONG ip0 = pTLVx11->mIPV4Address[0];
-      ULONG ip1 = pTLVx11->mIPV4Address[1] << 8;
-      ULONG ip2 = pTLVx11->mIPV4Address[2] << 16;
-      ULONG ip3 = pTLVx11->mIPV4Address[3] << 24;
+      ULONG ip0 = pTLVx16->mIPV4Address[0];
+      ULONG ip1 = pTLVx16->mIPV4Address[1] << 8;
+      ULONG ip2 = pTLVx16->mIPV4Address[2] << 16;
+      ULONG ip3 = pTLVx16->mIPV4Address[3] << 24;
 
       *pSecondaryDNS = (ip0 | ip1 | ip2 | ip3);
    }
