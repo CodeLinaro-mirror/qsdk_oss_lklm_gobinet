@@ -168,6 +168,10 @@ u16 QMIWDASetDataFormatReqSize( void )
 {
    return sizeof( sQMUX ) + 57;
 }
+u16 QMIWDSGetRuntimeSettingsReqSize( void )
+{
+   return sizeof( sQMUX ) + 14;
+}
 /*===========================================================================
 METHOD:
    QMIDMSGetMEIDReqSize (Public Method)
@@ -1198,6 +1202,87 @@ int QMIWDSStartNetworkResp(
    return 0;
 }
 
+int QMIWDSGetRuntimeSettingsReq(
+   void *   pBuffer,
+   u16      buffSize,
+   u16      transactionID )
+{
+   if (pBuffer == 0)
+   {
+      return -ENOMEM;
+   }
+
+   // Request
+   *(u8 *)(pBuffer + sizeof( sQMUX ))  = 0x00;
+   // Transaction ID
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 1) = transactionID;
+   // Message ID
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 3) = 0x002D;
+   // Size of TLV's
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 5) = 0x0007;
+
+   *(u8 *)(pBuffer + sizeof( sQMUX ) + 7)  = 0x10;
+   *(u16 *)(pBuffer + sizeof( sQMUX ) + 8)  = 0x0004;
+   *(u32 *)(pBuffer + sizeof( sQMUX ) + 10)  = 0x00002310;
+   // success
+   return sizeof( sQMUX ) + 14;
+}
+
+void PrintIPAddr(char *msg, unsigned int addr)
+{
+   printk("%s : %d.%d.%d.%d",
+        msg,
+        addr >> 24,
+        (addr >> 16) & 0xff,
+        (addr >> 8) & 0xff,
+        (addr ) & 0xff
+        );
+}
+
+int QMIWDSGetRuntimeSettingsResp(
+   void *   pBuffer,
+   u16      buffSize)
+{
+   int result;
+   unsigned int addr;
+
+   // Ignore QMUX and SDU
+   u8 offset = sizeof( sQMUX ) + 3;
+
+   pBuffer = pBuffer + offset;
+   buffSize -= offset;
+
+   result = GetQMIMessageID( pBuffer, buffSize );
+   if (result != 0x2D)
+   {
+      printk("GetQMIMessageID failed\n");
+      return -EFAULT;
+   }
+
+   result = ValidQMIMessage( pBuffer, buffSize );
+   if (result != 0)
+   {
+      printk("ValidQMIMessage failed\n");
+      return -EFAULT;
+   }
+
+   result = GetTLV( pBuffer, buffSize, 0x1E, (void*)&addr, 4 );
+   if (result > 0 ) PrintIPAddr("\nIPv4 Addr : ", addr);
+
+   result = GetTLV( pBuffer, buffSize, 0x21, (void*)&addr, 4 );
+   if (result > 0 ) PrintIPAddr("\nMask : ", addr);
+
+   result = GetTLV( pBuffer, buffSize, 0x20, (void*)&addr, 4 );
+   if (result > 0 ) PrintIPAddr("\nGateway : ", addr);
+
+   result = GetTLV( pBuffer, buffSize, 0x15, (void*)&addr, 4 );
+   if (result > 0 ) PrintIPAddr("\nPrimary DNS : ", addr);
+
+   result = GetTLV( pBuffer, buffSize, 0x16, (void*)&addr, 4 );
+   if (result > 0 ) PrintIPAddr("\nSecondary DNS : ", addr);
+
+   return 0;
+}
 
 int QMIWDSSetIPFamilyPrefReq(
    void *   pBuffer,

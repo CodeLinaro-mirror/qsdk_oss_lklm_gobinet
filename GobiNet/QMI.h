@@ -185,6 +185,7 @@ u16 QMIWDASetDataFormatReqSize( void );
 u16 QMIWDASetDataFormatReqSettingsSize( void );
 
 u16 QMIWDSStartNetworkReqSize(void);
+u16 QMIWDSGetRuntimeSettingsReqSize(void);
 
 /*=========================================================================*/
 // Fill Buffers with QMI requests
@@ -242,6 +243,11 @@ int QMIWDASetDataFormatReqSettings(
 
 
 int QMIWDSStartNetworkReq(
+   void *   pBuffer,
+   u16      buffSize,
+   u16      transactionID );
+
+int QMIWDSGetRuntimeSettingsReq(
    void *   pBuffer,
    u16      buffSize,
    u16      transactionID );
@@ -308,6 +314,9 @@ int QMIWDSStartNetworkResp(
    char *   pMEID,
    int      meidSize );
 
+int QMIWDSGetRuntimeSettingsResp(
+   void *   pBuffer,
+   u16      buffSize);
 
 int ConfigureQMAP(sGobiUSBNet *pDev);
 

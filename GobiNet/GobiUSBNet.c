@@ -59,7 +59,7 @@ POSSIBILITY OF SUCH DAMAGE.
 #include "qmap.h"
 #include <linux/device.h>
 #include <linux/if_arp.h>
-
+#include <linux/platform_device.h>
 //-----------------------------------------------------------------------------
 // Definitions
 //-----------------------------------------------------------------------------
@@ -80,6 +80,8 @@ int txQueueLength = 100;
 
 // Class should be created during module init, so needs to be global
 static struct class * gpClass;
+static int gobi_sys;
+static int check_perf = 0;
 sGobiUSBNet * gpGobiDev;
 
 /*===========================================================================
@@ -455,6 +457,7 @@ static void GobiNetDriverUnbind(
 
    kfree( pGobiDev->mpEndpoints );
    kfree( pGobiDev );
+   kobject_put(pGobiDev->kobj_gobi);
    pGobiDev = NULL;
 }
 
@@ -938,7 +941,6 @@ int GobiUSBNetOpen( struct net_device * pNet )
 #else
          usb_autopm_put_interface( pGobiDev->mpIntf );
 #endif
-         pGobiDev->nssctx = nss_create_virt_if(pNet);
       }
    }
    else
@@ -959,7 +961,6 @@ DESCRIPTION:
 
 PARAMETERS
    pNet     [ I ] - Pointer to net device
-
 RETURN VALUE:
    int - 0 for success
          Negative errno for error
@@ -999,10 +1000,7 @@ int GobiUSBNetStop( struct net_device * pNet )
    // Pass to usbnet_stop, if defined
    if (pGobiDev->mpUSBNetStop != NULL)
    {
-      if(pGobiDev->nssctx){
-         nss_destroy_virt_if(pGobiDev->nssctx);
-      }
-      return pGobiDev->mpUSBNetStop( pNet );
+       return pGobiDev->mpUSBNetStop( pNet );
    }
    else
    {
@@ -1014,7 +1012,6 @@ static struct sk_buff * GobiNetDriver_tx_fixup(struct usbnet *dev, struct sk_buf
 	qmap_mux(skb, 0x81, 0);
 	return skb;
 }
-
 static int GobiNetDriver_rx_fixup(struct usbnet *dev, struct sk_buff *skb_in)
 {
 	struct sk_buff *skbn;
@@ -1040,34 +1037,11 @@ static int GobiNetDriver_rx_fixup(struct usbnet *dev, struct sk_buff *skb_in)
 		skbn = netdev_alloc_skb(dev->net, packet_len);
 		skb_put(skbn, packet_len);
 		memcpy(skbn->data, skb_in->data + offset + sizeof(struct qmap_hdr), packet_len);
-		if (pGobiDev->nssctx)
-		{
-			eth = (struct ethhdr *)skb_push(skbn,ETH_HLEN);
-			memcpy(eth->h_dest, dev->net->dev_addr, ETH_ALEN);
-			memcpy(eth->h_source, dev->net->broadcast, ETH_ALEN);
-			eth->h_proto = __cpu_to_be16(ETH_P_IP);
-			skbn->protocol = eth_type_trans(skbn, dev->net);
-			skbn->dev = dev->net;
-			if (nss_tx_virt_if_rxbuf(pGobiDev->nssctx, skbn) == NSS_TX_SUCCESS)
-			{
-				offset += (packet_len + sizeof(struct qmap_hdr));
-				continue;
-			} else {
-				skb_pull(skbn,ETH_HLEN);
-			}
-		}
-
-		switch (skbn->data[0] & 0xf0) {
-			case 0x40:
-				skbn->protocol = __cpu_to_be16(ETH_P_IP);
-				break;
-			case 0x60:
-				skbn->protocol = __cpu_to_be16(ETH_P_IPV6);
-				break;
-			default:
-				printk("L3 protocol decode error: 0x%02x, len %d\n",
-						skbn->data[0] & 0xf0, skbn->len);
-		}
+		eth = (struct ethhdr *)skb_push(skbn,ETH_HLEN);
+		memcpy(eth->h_dest, dev->net->dev_addr, ETH_ALEN);
+		memset(eth->h_source, 0, ETH_ALEN);
+		eth->h_proto = __cpu_to_be16(ETH_P_IP);
+		skbn->dev = dev->net;
 
 		usbnet_skb_return(dev, skbn);
 		offset += (packet_len + sizeof(struct qmap_hdr));
@@ -1076,13 +1050,82 @@ static int GobiNetDriver_rx_fixup(struct usbnet *dev, struct sk_buff *skb_in)
 	return 1;
 }
 
+static ssize_t
+gobi_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+   return snprintf(buf, PAGE_SIZE, "Write gobi value %d\n", gobi_sys);
+}
+
+static ssize_t
+gobi_perf_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+   return snprintf(buf, PAGE_SIZE, "0\n");
+}
+
+static ssize_t
+gobi_perf_store(struct device *dev, struct device_attribute *attr,
+                const char *buf, size_t count)
+{
+   check_perf = 1;
+   return count;
+}
+
+static ssize_t
+gobi_store(struct device *dev, struct device_attribute *attr,
+                const char *buf, size_t count)
+{
+   int value;
+   static int id = -1;
+
+   sscanf(buf, "%d", &value);
+   gobi_sys = value;
+
+   if (value == 1)
+   {
+      // connect
+      id = WDSConnect(gpGobiDev);
+      if (id < 0)
+      {
+         printk("Error Connecting\n");
+      }
+      else
+      {
+         printk("Client ID is %d\n", id);
+      }
+   }
+   else
+   {
+      if (id != -1)
+         WDSDisConnect(id, gpGobiDev);
+      id = -1;
+   }
+   return count;
+}
+
+static DEVICE_ATTR(gobi, S_IRUGO | S_IWUSR,
+                   gobi_show, gobi_store);
+
+static DEVICE_ATTR(gobi_perf, S_IRUGO | S_IWUSR,
+                   gobi_perf_show, gobi_perf_store);
+
+static struct attribute *dev_attrs[] =
+{
+   &dev_attr_gobi.attr,
+   &dev_attr_gobi_perf.attr,
+   NULL,
+};
+static struct attribute_group dev_attr_grp =
+{
+   .attrs = dev_attrs,
+};
+
 /*=========================================================================*/
 // Struct driver_info
 /*=========================================================================*/
 static const struct driver_info GobiNetInfo =
 {
    .description   = "GobiNet Ethernet Device",
-   .flags         = FLAG_POINTTOPOINT | FLAG_MULTI_PACKET | FLAG_LINK_INTR,
+   .flags         = FLAG_MULTI_PACKET | FLAG_NO_SETINT,
    .bind          = GobiNetDriverBind,
    .unbind        = GobiNetDriverUnbind,
    .data          = 0,
@@ -1127,6 +1170,7 @@ int GobiUSBNetProbe(
    const struct usb_device_id *  pVIDPIDs )
 {
    int status;
+   int retval;
    struct usbnet * pDev;
    sGobiUSBNet * pGobiDev;
    sEndpoints * pEndpoints;
@@ -1240,12 +1284,9 @@ int GobiUSBNetProbe(
 
    pDev->net->netdev_ops = pNetDevOps;
 
-   // set RAWIP
+   // set ETHER
    pDev->net->header_ops = 0;  /* No header */
-   pDev->net->type = ARPHRD_RAWIP;
-   pDev->net->hard_header_len = 0;
-   pDev->net->addr_len = 0;
-   pDev->net->flags &= ~(IFF_BROADCAST | IFF_MULTICAST);
+   pDev->net->type = ARPHRD_ETHER;
    pDev->net->needed_headroom = sizeof(struct qmap_hdr);
 
 
@@ -1292,6 +1333,12 @@ int GobiUSBNetProbe(
 
    printk("The UL Datagram size is 0x%x\n", pDev->rx_urb_size);
 
+   pGobiDev->kobj_gobi = kobject_create_and_add("testgobi", NULL);
+   if (!pGobiDev->kobj_gobi)
+      return -ENOMEM;
+   retval = sysfs_create_group(pGobiDev->kobj_gobi, &dev_attr_grp);
+   if (retval)
+      kobject_put(pGobiDev->kobj_gobi);
    gpGobiDev = pGobiDev;
    // Success
    return 0;
@@ -1308,6 +1355,13 @@ static struct usb_driver GobiNet =
    .supports_autosuspend = true,
 };
 
+static const struct of_device_id gobinet_table[] =
+{
+   { .compatible = "qcom,gobi-9x35" },
+   { },
+};
+MODULE_DEVICE_TABLE(of,gobinet_table);
+struct platform_driver gobi_platform_driver;
 /*===========================================================================
 METHOD:
    GobiUSBNetModInit (Public Method)
@@ -1321,7 +1375,7 @@ RETURN VALUE:
    int - 0 for success
          Negative errno for error
 ===========================================================================*/
-static int __init GobiUSBNetModInit( void )
+static int GobiUSBNetModInit(struct platform_device *pdev)
 {
    gpClass = class_create( THIS_MODULE, "GobiQMI" );
    if (IS_ERR( gpClass ) == true)
@@ -1336,7 +1390,6 @@ static int __init GobiUSBNetModInit( void )
 
    return usb_register( &GobiNet );
 }
-module_init( GobiUSBNetModInit );
 
 /*===========================================================================
 METHOD:
@@ -1349,14 +1402,25 @@ DESCRIPTION:
 RETURN VALUE:
    void
 ===========================================================================*/
-static void __exit GobiUSBNetModExit( void )
+static int GobiUSBNetModExit(struct platform_device *pdev)
 {
    usb_deregister( &GobiNet );
-
    class_destroy( gpClass );
+   return 0;
 }
-module_exit( GobiUSBNetModExit );
 
+struct platform_driver gobi_platform_driver =
+{
+   .probe = GobiUSBNetModInit,
+   .remove = GobiUSBNetModExit,
+   .driver = {
+                .name = "gobinet_driver",
+                .owner = THIS_MODULE,
+                .of_match_table = gobinet_table,
+             },
+};
+
+module_platform_driver(gobi_platform_driver);
 MODULE_VERSION( DRIVER_VERSION );
 MODULE_AUTHOR( DRIVER_AUTHOR );
 MODULE_DESCRIPTION( DRIVER_DESC );

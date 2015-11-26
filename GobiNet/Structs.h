@@ -53,7 +53,6 @@ POSSIBILITY OF SUCH DAMAGE.
 #include <linux/kthread.h>
 #include <linux/poll.h>
 #include <linux/module.h>
-#include <nss_api_if.h>
 
 #if (LINUX_VERSION_CODE <= KERNEL_VERSION( 2,6,24 ))
    #include "usbnet.h"
@@ -346,8 +345,10 @@ typedef struct sGobiUSBNet
    /*QMAP DL Aggregation information */
    unsigned int		ULAggregationMaxDatagram;
    unsigned int 	ULAggregationMaxSize;
-   /*NSS ctx fot NSS redirection */
-   void *nssctx;
+
+   /*WDS Connect/Disconnect kobj*/
+   struct kobject *kobj_gobi;
+
 } sGobiUSBNet;
 
 /*=========================================================================*/

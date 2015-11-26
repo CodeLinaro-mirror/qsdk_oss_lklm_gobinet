@@ -245,9 +245,8 @@ void GobiSetDownReason(
    sGobiUSBNet *    pDev,
    u8                 reason )
 {
-   set_bit( reason, &pDev->mDownReason );
-   
-   netif_carrier_off( pDev->mpNetDev->net );
+   DBG( "GobiSetDownReason\n" );
+   usbnet_link_change(pDev->mpNetDev, 0, 0);
 }
 
 /*===========================================================================
@@ -268,10 +267,10 @@ void GobiClearDownReason(
    sGobiUSBNet *    pDev,
    u8                 reason )
 {
-   clear_bit( reason, &pDev->mDownReason );
+   DBG( "GobiClearDownReason\n" );
    if (pDev->mDownReason == 0)
    {
-      netif_carrier_on( pDev->mpNetDev->net );
+      usbnet_link_change(pDev->mpNetDev, 1, 0);
    }
 }
 
@@ -2596,7 +2595,7 @@ int RegisterQMIDevice( sGobiUSBNet * pDev )
    if (pDev->mQMIDev.mbCdevIsInitialized == true)
    {
       // Should never happen, but always better to check
-      dbg( "device already exists\n" );
+      DBG( "device already exists\n" );
       return -EEXIST;
    }
 
@@ -3717,23 +3716,55 @@ int WDSConnect(sGobiUSBNet *pDev) {
 
    kfree( pReadBuffer );
 
-   // Send SetControlLineState request (USB_CDC)
-   //   Required for Autoconnect
-   result = usb_control_msg( pDev->mpNetDev->udev,
-                             usb_sndctrlpipe( pDev->mpNetDev->udev, 0 ),
-                             0x22,
-                             0x21,
-                             1, // DTR present
-                             pDev->mpEndpoints->mIntfNum,
-                             NULL,
-                             0,
-                             100 );
+   // Get IP Address Settings:
+   writeBufferSize = QMIWDSGetRuntimeSettingsReqSize();
+   pWriteBuffer = kmalloc( writeBufferSize, GFP_KERNEL );
+   if (pWriteBuffer == NULL)
+   {
+       DBG("Mem alloc failed\n");
+       return -ENOMEM;
+   }
+
+   result = QMIWDSGetRuntimeSettingsReq( pWriteBuffer,
+                        writeBufferSize,
+                        8);
    if (result < 0)
    {
-       DBG( "Bad SetControlLineState status %d\n", result );
+       DBG("Preparing Request Runttime settings failed\n");
+       kfree( pWriteBuffer );
        return result;
    }
 
+   result = WriteSync( pDev,
+                        pWriteBuffer,
+                        writeBufferSize,
+                        id );
+   kfree( pWriteBuffer );
+   if (result < 0)
+   {
+       DBG("Request runtime settings  Failed\n");
+       return result;
+   }
+
+   result = ReadSync( pDev,
+                      &pReadBuffer,
+                      id,
+                      8);
+   if (result < 0)
+   {
+      printk("ReadSync failed\n");
+      return result;
+   }
+   readBufferSize = result;
+   result = QMIWDSGetRuntimeSettingsResp( pReadBuffer,
+                               readBufferSize
+                               );
+   if (result < 0)
+   {
+      DBG("QMIWDSGetRuntimeSettingsResp failed\n");
+   }
+
+   kfree( pReadBuffer );
    return id;
 
 }
