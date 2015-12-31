@@ -416,7 +416,7 @@ static int GobiNetDriverBind(
 
    return 0;
 }
-
+static struct attribute_group dev_attr_grp;
 /*===========================================================================
 METHOD:
    GobiNetDriverUnbind (Public Method)
@@ -454,11 +454,18 @@ static void GobiNetDriverUnbind(
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION( 2,6,19 ))
    pIntf->needs_remote_wakeup = 0;
 #endif
-
-   kfree( pGobiDev->mpEndpoints );
-   kfree( pGobiDev );
-   kobject_put(pGobiDev->kobj_gobi);
-   pGobiDev = NULL;
+   if(pGobiDev)
+   {
+      if(pGobiDev->kobj_gobi)
+      {
+         sysfs_remove_group(pGobiDev->kobj_gobi,&dev_attr_grp);
+         kobject_put(pGobiDev->kobj_gobi);
+         pGobiDev->kobj_gobi = NULL;
+      }
+      kfree(pGobiDev->mpEndpoints);
+      kfree(pGobiDev);
+      pGobiDev = NULL;
+   }
 }
 
 /*===========================================================================
@@ -1337,8 +1344,11 @@ int GobiUSBNetProbe(
    if (!pGobiDev->kobj_gobi)
       return -ENOMEM;
    retval = sysfs_create_group(pGobiDev->kobj_gobi, &dev_attr_grp);
-   if (retval)
+   if (retval && pGobiDev->kobj_gobi)
+   {
       kobject_put(pGobiDev->kobj_gobi);
+      pGobiDev->kobj_gobi = NULL;
+   }
    gpGobiDev = pGobiDev;
    // Success
    return 0;
