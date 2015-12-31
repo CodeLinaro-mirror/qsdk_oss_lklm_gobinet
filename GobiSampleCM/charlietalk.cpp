@@ -49,6 +49,7 @@
 #include <errno.h>
 #include <signal.h>
 #include <string.h>
+#include <syslog.h>
 
 /*====================================================================*
  * custom header files;
@@ -57,6 +58,7 @@
 #include "GobiConnectionMgmtAPI.h"
 #include "Gobi3000Translation.h"
 #include "StdAfx.h"
+#include "charlietalkError.h"
 
 /*====================================================================*
  *   program constants;
@@ -66,6 +68,8 @@
 #define QMIDMS 2
 #define QMINAS 3
 #define GOBI_DEVICENAME "/dev/qcqmi0";
+#define TIMEOUT 300000
+#define MAX_LENGTH 1024
 #define EXTRACT_BYTE(value,position) \
         ((value & (0xFF << ( position * 8))) >> (position * 8))
 
@@ -81,6 +85,72 @@
 #define CLIENT_TYPE 0x13
 #define CLIENT_LENGTH 0x04
 #define CLIENT_VALUE 0x01 //tethered type
+
+
+/*====================================================================*
+ *   program global variables;
+ *--------------------------------------------------------------------*/
+
+GOBIHANDLE handle;
+ULONG SessionID = 0xFFFFFFFF; // Assume failure initially
+ULONG FailureCode = 0xFFFFFFFF;
+
+/*===========================================================================
+METHOD:
+   Disconnect (Public Method)
+
+DESCRIPTION:
+   Terminates the charlietalkd gracefully after proper clean up
+===========================================================================*/
+
+void Disconnect(int signal_number)
+{
+   ULONG status;
+   BYTE inputMessage[MAX_LENGTH];
+   ULONG inputLength = MAX_LENGTH;
+
+   status = PackStopDataSession(&inputLength, inputMessage, SessionID);
+   if(status != eGOBI_ERR_NONE)
+   {
+      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      return;
+   }
+
+   status = WDSStopNetworkInterface(handle, TIMEOUT, inputLength, inputMessage, 0, 0);
+   if(status != eGOBI_ERR_NONE)
+   {
+      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      return;
+   }
+
+   syslog(LOG_INFO, "Session stopped with session id : %lu\n", SessionID);
+   status = GobiDisconnect(handle);
+   if(status != eGOBI_ERR_NONE)
+   {
+      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      return;
+   }
+   syslog(LOG_INFO, "Charlietalk stopped");
+   closelog();
+   exit(0);
+}
+
+/*===========================================================================
+METHOD:
+   signal_setup (Public Method)
+
+DESCRIPTION:
+   Register function pointers for handling corresponding signals
+
+RETURN VALUE:
+   int
+===========================================================================*/
+
+void signal_setup()
+{
+   signal(SIGTERM, Disconnect);
+   signal(SIGINT, Disconnect);
+}
 
 /*===========================================================================
 METHOD:
@@ -113,34 +183,6 @@ ULONG qmux_fill_buffer(ULONG *buffer_length, UINT8 *buffer, size_t buffer_size)
    return eGOBI_ERR_NONE;
 }
 
-/*===========================================================================
-METHOD:
-   configure_usb_interface (Public Method)
-
-DESCRIPTION:
-   This function configures usb0 interface using uci command
-
-PARAMETERS:
-   option_name  [ I ] - option name of the interface
-   option_value [ I ] - option value of the interface
-   is_list      [ I ] - flag to denote whether option should be added as list
-
-RETURN VALUE:
-   int
-===========================================================================*/
-
-int configure_usb_interface(char *option_name, char *option_value, int is_list)
-{
-   char command[1024] = { 0 };
-   if(!is_list)
-      sprintf(command,"uci set network.usb.%s='%s'",option_name,option_value);
-   else
-      sprintf(command,"uci add_list network.usb.%s='%s'",option_name,option_value);
-   system(command);
-   system("uci commit");
-   return 0;
-}
-
 /*====================================================================*
  *
  *   int main (int argc, char * argv []);
@@ -151,13 +193,12 @@ int configure_usb_interface(char *option_name, char *option_value, int is_list)
 int main (int argc, char * argv [])
 
 {
-   GOBIHANDLE handle;
    const char * device = GOBI_DEVICENAME;
-   char command[1024];
-   BYTE inputMessage [1024], outputMessage[1024];
-   ULONG inputLength = 1024, outputLength = 1024;
+   char command[MAX_LENGTH];
+   BYTE inputMessage [MAX_LENGTH], outputMessage[MAX_LENGTH];
+   ULONG inputLength = MAX_LENGTH, outputLength = MAX_LENGTH;
    ULONG ipAddress = 0, subnetMask = 0, gateway = 0, dns1 = 0, dns2 = 0;
-   ULONG timeout = 300000, status = 0;
+   ULONG status = 0;
    ULONG services_count = 3;
    ULONG services [] =
    {
@@ -166,11 +207,18 @@ int main (int argc, char * argv [])
       QMINAS
    };
 
+   // Logging
+   openlog("charlietalkd", LOG_PID, LOG_DAEMON);
+   syslog(LOG_INFO, "Charlietalkd started\n");
+
+   // Register to handle signals
+   signal_setup();
+
    // Connecting to Gobi device
    status = GobiConnect(device, &services_count, services, &handle);
    if(status != eGOBI_ERR_NONE)
    {
-      TRACE("\nError while connecting to device : %lu\n", status);
+      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
 
@@ -178,46 +226,51 @@ int main (int argc, char * argv [])
    status = qmux_fill_buffer(&inputLength, inputMessage, sizeof(inputMessage));
    if(status != eGOBI_ERR_NONE)
    {
-      TRACE("\nError while filling up qmux buffer : %lu\n", status);
+      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
 
    // Binding the qmux port
-   status = WDSMuxBinding(handle, timeout, inputLength, &inputMessage[0], &outputLength, outputMessage);
+   status = WDSMuxBinding(handle, TIMEOUT, inputLength, &inputMessage[0], &outputLength, outputMessage);
    if(status != eGOBI_ERR_NONE)
    {
-      TRACE("\nError while binding up qmux port : %lu\n", status);
+      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
 
    // Starting Network Interface
    outputLength = sizeof(outputMessage);
-   status = WDSStartNetworkInterface (handle, timeout, 0, 0, &outputLength, outputMessage);
+   status = WDSStartNetworkInterface (handle, TIMEOUT, 0, 0, &outputLength, outputMessage);
    if(status != eGOBI_ERR_NONE)
    {
-      TRACE("\nError while starting network interface : %lu\n", status);
+      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
 
-   //Initialize usb0 interface
-   system("uci set network.usb='interface'");
-   configure_usb_interface((char *)"ifname", (char *)"usb0",0);
-   configure_usb_interface((char *)"proto", (char *)"static",0);
+   // Parse data session and get session ID
+   status = ParseStartDataSession( outputLength, outputMessage, &SessionID, &FailureCode);
+   if(status != eGOBI_ERR_NONE)
+   {
+      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      return -1;
+   }
+
+   syslog(LOG_INFO, "Session started with session id : %lu\n", SessionID);
 
    //Get IP Address
    outputLength = sizeof(outputMessage);
    status = PackGetIPAddress(&inputLength, inputMessage);
    if(status != eGOBI_ERR_NONE)
    {
-      TRACE("\nError while getting IP Address : %lu\n", status);
+      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
 
    //Get Current WDS Settings
-   status = WDSGetCurrentSettings(handle, timeout, inputLength, &inputMessage[0], &outputLength, outputMessage);
+   status = WDSGetCurrentSettings(handle, TIMEOUT, inputLength, &inputMessage[0], &outputLength, outputMessage);
    if(status != eGOBI_ERR_NONE)
    {
-      TRACE("\nError while getting current settings : %lu\n", status);
+      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
 
@@ -225,61 +278,56 @@ int main (int argc, char * argv [])
    status = ParseGetIPAddress(outputLength, outputMessage, &ipAddress);
    if(status != eGOBI_ERR_NONE)
    {
-      TRACE("\nError while parsing IP Address : %lu\n", status);
+      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
    sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(ipAddress,3), EXTRACT_BYTE(ipAddress,2), \
    EXTRACT_BYTE(ipAddress,1), EXTRACT_BYTE(ipAddress, 0));
-   configure_usb_interface((char *)"ipaddr", command, 0);
-   printf("\nIPAddress : %s", command);
+   syslog(LOG_INFO, "IPAddress : %s", command);
    memset(command, 0, sizeof(command));
 
    //Parse Subnet mask
    status = ParseGetSubnetMask(outputLength, outputMessage, &subnetMask);
    if(status != eGOBI_ERR_NONE)
    {
-      TRACE("\nError while parsing Subnet Mask : %lu\n", status);
+      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
    sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(subnetMask,3), EXTRACT_BYTE(subnetMask,2), \
    EXTRACT_BYTE(subnetMask,1), EXTRACT_BYTE(subnetMask,0));
-   configure_usb_interface((char *)"netmask", command, 0);
-   printf("\nSubnetMask : %s", command);
+   syslog(LOG_INFO, "SubnetMask : %s", command);
    memset(command, 0, sizeof(command));
 
    //Parse Gateway
    status = ParseGetGateway(outputLength, outputMessage, &gateway);
    if(status != eGOBI_ERR_NONE)
    {
-      TRACE("\nError while parsing Gateway : %lu\n", status);
+      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
    sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(gateway,3), EXTRACT_BYTE(gateway,2), \
    EXTRACT_BYTE(gateway,1), EXTRACT_BYTE(gateway,0));
-   configure_usb_interface((char *)"gateway", command, 0);
-   printf("\nGateway : %s", command);
+   syslog(LOG_INFO, "Gateway : %s", command);
    memset(command, 0, sizeof(command));
 
    //Parse primary and secondary DNS
    status = ParseGetDNSSettings(outputLength, outputMessage, &dns1, &dns2);
    if(status != eGOBI_ERR_NONE)
    {
-      TRACE("\nError while parsing DNS Settings : %lu\n", status);
+      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
    sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(dns2,3), EXTRACT_BYTE(dns2,2), \
    EXTRACT_BYTE(dns2,1), EXTRACT_BYTE(dns2,0));
-   configure_usb_interface((char *)"dns", command, 1);
-   printf("\nSecondary dns : %s", command);
+   syslog(LOG_INFO, "Secondary dns : %s", command);
    memset(command, 0,sizeof(command));
    sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(dns1,3), EXTRACT_BYTE(dns1,2), \
    EXTRACT_BYTE(dns1,1), EXTRACT_BYTE(dns1,0));
-   configure_usb_interface((char *)"dns", command, 1);
-   printf("\nPrimary dns : %s\n", command);
+   syslog(LOG_INFO, "Primary dns : %s\n", command);
    memset(command, 0, sizeof(command));
 
    while (1)
    {
-
+      sleep(1);
    }
 }
