@@ -47,7 +47,8 @@ void qmap_mux(struct sk_buff *skb, unsigned int mux_id, int data)
 		command_packet = 0;
                 break;
 	default :
-		command_packet = 1;
+		/* ignoring QMAP command packets, handling only data packets */
+		return;
 	}
 
 	qhdr = (struct qmap_hdr *)skb_push(skb, sizeof(struct qmap_hdr));
@@ -56,9 +57,6 @@ void qmap_mux(struct sk_buff *skb, unsigned int mux_id, int data)
 	qhdr->pkt_len[1] = (unsigned char)((skb->len - sizeof(struct qmap_hdr)) & 0xff);
 	qhdr->mux_id = mux_id;
 	qhdr->cd_rsvd_pad = (command_packet << 7);
-	/* for command packet, set type as ACK */
-	if (command_packet)
-		skb->data[5] = 0x01;
 }
 
 static unsigned short qmap_ip_ethertype(struct sk_buff *skb)
