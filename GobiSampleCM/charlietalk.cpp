@@ -38,54 +38,12 @@
  *--------------------------------------------------------------------*/
 
 /*====================================================================*
- * system header files;
+ * Include files;
  *--------------------------------------------------------------------*/
 
-#include <iostream>
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <error.h>
-#include <errno.h>
-#include <signal.h>
-#include <string.h>
-#include <syslog.h>
-
-/*====================================================================*
- * custom header files;
- *--------------------------------------------------------------------*/
-
-#include "GobiConnectionMgmtAPI.h"
-#include "Gobi3000Translation.h"
-#include "StdAfx.h"
+#include "charlietalk.h"
 #include "charlietalkError.h"
-
-/*====================================================================*
- *   program constants;
- *--------------------------------------------------------------------*/
-
-#define QMIWDS 1
-#define QMIDMS 2
-#define QMINAS 3
-#define GOBI_DEVICENAME "/dev/qcqmi0";
-#define TIMEOUT 300000
-#define MAX_LENGTH 1024
-#define EXTRACT_BYTE(value,position) \
-        ((value & (0xFF << ( position * 8))) >> (position * 8))
-
-// qmux buffer values
-#define MUX_BUFFER_SIZE 22
-#define PERIPHERAL_END_POINT_TYPE 0x10
-#define PERIPHERAL_END_POINT_LENGTH 0x08
-#define PERIPHERAL_END_POINT_VALUE 0x02 // HSUSB
-#define PERIPHERAL_INTERFACE_NUM 0x04
-#define MUX_ID_TYPE 0x11
-#define MUX_ID_LENGTH 0x01
-#define MUX_ID_VALUE 0x81
-#define CLIENT_TYPE 0x13
-#define CLIENT_LENGTH 0x04
-#define CLIENT_VALUE 0x01 //tethered type
-
+#include "Gobi3000Translation.h"
 
 /*====================================================================*
  *   program global variables;
@@ -141,9 +99,6 @@ METHOD:
 
 DESCRIPTION:
    Register function pointers for handling corresponding signals
-
-RETURN VALUE:
-   int
 ===========================================================================*/
 
 void signal_setup()
@@ -160,9 +115,8 @@ DESCRIPTION:
    Fills the buffer values before calling WDSMuxBinding
 
 RETURN VALUE:
-   int
+   ULONG      -      Error code
 ===========================================================================*/
-
 
 ULONG qmux_fill_buffer(ULONG *buffer_length, UINT8 *buffer, size_t buffer_size)
 {
@@ -183,6 +137,50 @@ ULONG qmux_fill_buffer(ULONG *buffer_length, UINT8 *buffer, size_t buffer_size)
    return eGOBI_ERR_NONE;
 }
 
+
+/*===========================================================================
+METHOD:
+   GetRFInfoDetails (Public Method)
+
+DESCRIPTION:
+   Retrieve and parse the RF Band details such as RF Interface, Band and Channel
+
+RETURN VALUE:
+   ULONG      -      Error code
+===========================================================================*/
+
+ULONG GetRFInfoDetails(ULONG *rf_interface, ULONG *band, ULONG *channel)
+{
+   BYTE inputMessage [MAX_LENGTH];
+   ULONG inputLength = MAX_LENGTH;
+   ULONG instancelist [MAX_INSTANCES] = { 0 };
+   ULONG * instanceitem = instancelist;
+   ULONG instances = MAX_INSTANCES;
+   ULONG status;
+
+   status = NASGetRFInfo (handle, TIMEOUT, 0, 0, &inputLength, inputMessage);
+   if(status != eGOBI_ERR_NONE)
+   {
+      return status;
+   }
+
+   status = ParseGetRFInfo (inputLength, inputMessage, (BYTE *)(&instances), (BYTE *)(instancelist));
+   if(status != eGOBI_ERR_NONE)
+   {
+      return status;
+   }
+   if(instances < 1)
+   {
+      syslog(LOG_ERR, "Invalid number of instances");
+      return -1;
+   }
+   *rf_interface = *instanceitem++;
+   *band = *instanceitem++;
+   *channel = *instanceitem;
+
+   return eGOBI_ERR_NONE;
+}
+
 /*====================================================================*
  *
  *   int main (int argc, char * argv []);
@@ -198,6 +196,7 @@ int main (int argc, char * argv [])
    BYTE inputMessage [MAX_LENGTH], outputMessage[MAX_LENGTH];
    ULONG inputLength = MAX_LENGTH, outputLength = MAX_LENGTH;
    ULONG ipAddress = 0, subnetMask = 0, gateway = 0, dns1 = 0, dns2 = 0;
+   ULONG rf_interface, band, channel;
    ULONG status = 0;
    ULONG services_count = 3;
    ULONG services [] =
@@ -325,6 +324,17 @@ int main (int argc, char * argv [])
    EXTRACT_BYTE(dns1,1), EXTRACT_BYTE(dns1,0));
    syslog(LOG_INFO, "Primary dns : %s\n", command);
    memset(command, 0, sizeof(command));
+
+   // Parse RFInfo details
+   status = GetRFInfoDetails(&rf_interface, &band, &channel);
+   if(status != eGOBI_ERR_NONE)
+   {
+      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      return -1;
+   }
+   syslog(LOG_INFO, "RF Interface : %lu", rf_interface);
+   syslog(LOG_INFO, "Active Band : %lu", band);
+   syslog(LOG_INFO, "Active Channel : %lu", channel);
 
    while (1)
    {
