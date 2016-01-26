@@ -177,3 +177,33 @@ ULONG GetRFInfoDetails(
       ULONG *                       rf_interface,
       ULONG *                       band,
       ULONG *                       channel);
+
+/*===========================================================================
+METHOD:
+   ConfigureWifiChannelList
+
+DESCRIPTION:
+   calls ioctl to block channel per VAP
+
+RETURN VALUE:
+   ULONG      -      Error code
+===========================================================================*/
+
+ULONG ConfigureWifiChannelList(
+      const char *                  ifname,
+      UINT8 *                       channel,
+      INT32                         count);
+
+/*===========================================================================
+METHOD:
+   SetWifiChannelBlockingMode
+
+DESCRIPTION:
+   calls ioctl to set block mode for WiFi channel
+
+RETURN VALUE:
+   ULONG      -      Error code
+===========================================================================*/
+
+ULONG SetWifiChannelBlockingMode(
+      const char *                  wname);
