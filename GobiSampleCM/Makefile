@@ -41,7 +41,7 @@ clean:
 # programs;
 # --------------------------------------------------------------------
 
-charlietalk: charlietalk.o Gobi3000Translation.o Gobi3000TranslationDMS.o Gobi3000TranslationWDS.o Gobi3000TranslationNAS.o charlietalkError.o
+charlietalk: charlietalk.o Gobi3000Translation.o Gobi3000TranslationDMS.o Gobi3000TranslationWDS.o Gobi3000TranslationNAS.o charlietalkError.o charlietalkCallback.o
 	${CXX} -o charlietalkd ${^} ${DBGFLAGS} -L. -L../Core -L../GobiConnectionMgmt -lCore -lgobicm -lpthread -lrt
 
 # ====================================================================

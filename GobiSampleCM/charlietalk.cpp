@@ -44,6 +44,7 @@
 #include "charlietalk.h"
 #include "charlietalkError.h"
 #include "Gobi3000Translation.h"
+#include "charlietalkCallback.h"
 
 /*====================================================================*
  *   program global variables;
@@ -52,6 +53,36 @@
 GOBIHANDLE handle;
 ULONG SessionID = 0xFFFFFFFF; // Assume failure initially
 ULONG FailureCode = 0xFFFFFFFF;
+
+/*===========================================================================
+METHOD:
+   StartDataSession (Public Method)
+
+DESCRIPTION:
+   Starts network interface and parse valid session ID
+
+RETURN VALUE:
+   ULONG      -      Error code
+===========================================================================*/
+
+ULONG StartDataSession(ULONG outputLength, BYTE * outputMessage)
+{
+   ULONG status;
+   status = WDSStartNetworkInterface (handle, TIMEOUT, 0, 0, &outputLength, outputMessage);
+   if(status != eGOBI_ERR_NONE)
+   {
+      return status;
+   }
+
+   // Parse data session and get session ID
+   status = ParseStartDataSession( outputLength, outputMessage, &SessionID, &FailureCode);
+   if(status != eGOBI_ERR_NONE)
+   {
+      return status;
+   }
+   syslog(LOG_INFO, "Session started with session id : %lu\n", SessionID);
+   return eGOBI_ERR_NONE;
+}
 
 /*===========================================================================
 METHOD:
@@ -137,7 +168,70 @@ ULONG qmux_fill_buffer(ULONG *buffer_length, UINT8 *buffer, size_t buffer_size)
    return eGOBI_ERR_NONE;
 }
 
+/*===========================================================================
+METHOD:
+   ParseGetNetworkDetails (Public Method)
 
+DESCRIPTION:
+   Parse Network details such as IP Address, Subnet Mask, Gateway, primary
+   and secondary DNS
+
+RETURN VALUE:
+   ULONG      -      Error code
+===========================================================================*/
+
+ULONG ParseGetNetworkDetails( ULONG outputLength, BYTE * outputMessage)
+{
+   ULONG ipAddress, subnetMask, gateway, primaryDNS, secondaryDNS, status;
+   char command[MAX_LENGTH];
+   //Parse IP Address
+   status = ParseGetIPAddress(outputLength, outputMessage, &ipAddress);
+   if(status != eGOBI_ERR_NONE)
+   {
+      return status;
+   }
+   sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(ipAddress,3), EXTRACT_BYTE(ipAddress,2), \
+   EXTRACT_BYTE(ipAddress,1), EXTRACT_BYTE(ipAddress, 0));
+   syslog(LOG_INFO, "IPAddress : %s", command);
+   memset(command, 0, sizeof(command));
+
+   //Parse Subnet mask
+   status = ParseGetSubnetMask(outputLength, outputMessage, &subnetMask);
+   if(status != eGOBI_ERR_NONE)
+   {
+      return status;
+   }
+   sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(subnetMask,3), EXTRACT_BYTE(subnetMask,2), \
+   EXTRACT_BYTE(subnetMask,1), EXTRACT_BYTE(subnetMask,0));
+   syslog(LOG_INFO, "SubnetMask : %s", command);
+   memset(command, 0, sizeof(command));
+
+   //Parse Gateway
+   status = ParseGetGateway(outputLength, outputMessage, &gateway);
+   if(status != eGOBI_ERR_NONE)
+   {
+      return status;
+   }
+   sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(gateway,3), EXTRACT_BYTE(gateway,2), \
+   EXTRACT_BYTE(gateway,1), EXTRACT_BYTE(gateway,0));
+   syslog(LOG_INFO, "Gateway : %s", command);
+   memset(command, 0, sizeof(command));
+
+   //Parse primary and secondary DNS
+   status = ParseGetDNSSettings(outputLength, outputMessage, &primaryDNS, &secondaryDNS);
+   if(status != eGOBI_ERR_NONE)
+   {
+      return status;
+   }
+   sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(primaryDNS,3), EXTRACT_BYTE(primaryDNS,2), \
+   EXTRACT_BYTE(primaryDNS,1), EXTRACT_BYTE(primaryDNS,0));
+   syslog(LOG_INFO, "Primary dns : %s\n", command);
+   sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(secondaryDNS,3), EXTRACT_BYTE(secondaryDNS,2), \
+   EXTRACT_BYTE(secondaryDNS,1), EXTRACT_BYTE(secondaryDNS,0));
+   syslog(LOG_INFO, "Secondary dns : %s", command);
+   memset(command, 0,sizeof(command));
+   return eGOBI_ERR_NONE;
+}
 /*===========================================================================
 METHOD:
    GetRFInfoDetails (Public Method)
@@ -153,7 +247,7 @@ ULONG GetRFInfoDetails(ULONG *rf_interface, ULONG *band, ULONG *channel)
 {
    BYTE inputMessage [MAX_LENGTH];
    ULONG inputLength = MAX_LENGTH;
-   ULONG instancelist [MAX_INSTANCES] = { 0 };
+   ULONG instancelist [MAX_LENGTH];
    ULONG * instanceitem = instancelist;
    ULONG instances = MAX_INSTANCES;
    ULONG status;
@@ -192,11 +286,9 @@ int main (int argc, char * argv [])
 
 {
    const char * device = GOBI_DEVICENAME;
-   char command[MAX_LENGTH];
+   INT8 thresholds[MIN_LENGTH];
    BYTE inputMessage [MAX_LENGTH], outputMessage[MAX_LENGTH];
    ULONG inputLength = MAX_LENGTH, outputLength = MAX_LENGTH;
-   ULONG ipAddress = 0, subnetMask = 0, gateway = 0, dns1 = 0, dns2 = 0;
-   ULONG rf_interface, band, channel;
    ULONG status = 0;
    ULONG services_count = 3;
    ULONG services [] =
@@ -237,24 +329,22 @@ int main (int argc, char * argv [])
       return -1;
    }
 
-   // Starting Network Interface
+   // Registering for NAS event (channel change)
+   status = SetNASEventReportCB(ChannelChangeCallback, 1, &thresholds[0]);
+   if(status != eGOBI_ERR_NONE)
+   {
+      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      return -1;
+   }
+
+   // Starting Data Session
    outputLength = sizeof(outputMessage);
-   status = WDSStartNetworkInterface (handle, TIMEOUT, 0, 0, &outputLength, outputMessage);
+   status = StartDataSession(outputLength, outputMessage);
    if(status != eGOBI_ERR_NONE)
    {
       syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
-
-   // Parse data session and get session ID
-   status = ParseStartDataSession( outputLength, outputMessage, &SessionID, &FailureCode);
-   if(status != eGOBI_ERR_NONE)
-   {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
-      return -1;
-   }
-
-   syslog(LOG_INFO, "Session started with session id : %lu\n", SessionID);
 
    //Get IP Address
    outputLength = sizeof(outputMessage);
@@ -273,68 +363,16 @@ int main (int argc, char * argv [])
       return -1;
    }
 
-   //Parse IP Address
-   status = ParseGetIPAddress(outputLength, outputMessage, &ipAddress);
+   // Parse Network details
+   status = ParseGetNetworkDetails(outputLength, outputMessage);
    if(status != eGOBI_ERR_NONE)
    {
       syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
-   sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(ipAddress,3), EXTRACT_BYTE(ipAddress,2), \
-   EXTRACT_BYTE(ipAddress,1), EXTRACT_BYTE(ipAddress, 0));
-   syslog(LOG_INFO, "IPAddress : %s", command);
-   memset(command, 0, sizeof(command));
-
-   //Parse Subnet mask
-   status = ParseGetSubnetMask(outputLength, outputMessage, &subnetMask);
-   if(status != eGOBI_ERR_NONE)
-   {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
-      return -1;
-   }
-   sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(subnetMask,3), EXTRACT_BYTE(subnetMask,2), \
-   EXTRACT_BYTE(subnetMask,1), EXTRACT_BYTE(subnetMask,0));
-   syslog(LOG_INFO, "SubnetMask : %s", command);
-   memset(command, 0, sizeof(command));
-
-   //Parse Gateway
-   status = ParseGetGateway(outputLength, outputMessage, &gateway);
-   if(status != eGOBI_ERR_NONE)
-   {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
-      return -1;
-   }
-   sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(gateway,3), EXTRACT_BYTE(gateway,2), \
-   EXTRACT_BYTE(gateway,1), EXTRACT_BYTE(gateway,0));
-   syslog(LOG_INFO, "Gateway : %s", command);
-   memset(command, 0, sizeof(command));
-
-   //Parse primary and secondary DNS
-   status = ParseGetDNSSettings(outputLength, outputMessage, &dns1, &dns2);
-   if(status != eGOBI_ERR_NONE)
-   {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
-      return -1;
-   }
-   sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(dns2,3), EXTRACT_BYTE(dns2,2), \
-   EXTRACT_BYTE(dns2,1), EXTRACT_BYTE(dns2,0));
-   syslog(LOG_INFO, "Secondary dns : %s", command);
-   memset(command, 0,sizeof(command));
-   sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(dns1,3), EXTRACT_BYTE(dns1,2), \
-   EXTRACT_BYTE(dns1,1), EXTRACT_BYTE(dns1,0));
-   syslog(LOG_INFO, "Primary dns : %s\n", command);
-   memset(command, 0, sizeof(command));
 
    // Parse RFInfo details
-   status = GetRFInfoDetails(&rf_interface, &band, &channel);
-   if(status != eGOBI_ERR_NONE)
-   {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
-      return -1;
-   }
-   syslog(LOG_INFO, "RF Interface : %lu", rf_interface);
-   syslog(LOG_INFO, "Active Band : %lu", band);
-   syslog(LOG_INFO, "Active Channel : %lu", channel);
+   ChannelChangeCallback(NAS_SERVICE_ID,  NAS_EVENT_REPORT_MSG_ID, handle, 0, 0);
 
    while (1)
    {

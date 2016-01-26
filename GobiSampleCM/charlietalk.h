@@ -75,9 +75,13 @@
 #define GOBI_DEVICENAME "/dev/qcqmi0";
 #define TIMEOUT 300000
 #define MAX_LENGTH 1024
+#define MIN_LENGTH 8
 #define EXTRACT_BYTE(value,position) \
         ((value & (0xFF << ( position * 8))) >> (position * 8))
 #define MAX_INSTANCES 1
+
+#define NAS_SERVICE_ID 3
+#define NAS_EVENT_REPORT_MSG_ID 2
 
 // qmux buffer values
 #define MUX_BUFFER_SIZE 22
@@ -92,6 +96,20 @@
 #define CLIENT_LENGTH 0x04
 #define CLIENT_VALUE 0x01 //tethered type
 
+/*===========================================================================
+METHOD:
+   StartDataSession (Public Method)
+
+DESCRIPTION:
+   Starts network interface and parse valid session ID
+
+RETURN VALUE:
+   ULONG      -      Error code
+===========================================================================*/
+
+ULONG StartDataSession(
+      ULONG                         outputLength,
+      BYTE *                        outputMessage);
 
 /*===========================================================================
 METHOD:
@@ -124,12 +142,26 @@ RETURN VALUE:
    ULONG      -      Error code
 ===========================================================================*/
 
-
 ULONG qmux_fill_buffer(
       ULONG *                       buffer_length,
       UINT8 *                       buffer,
       size_t                        buffer_size);
 
+/*===========================================================================
+METHOD:
+   ParseGetNetworkDetails (Public Method)
+
+DESCRIPTION:
+   Parse Network details such as IP Address, Subnet Mask, Gateway, primary
+   and secondary DNS
+
+RETURN VALUE:
+   ULONG      -      Error code
+===========================================================================*/
+
+ULONG ParseGetNetworkDetails(
+      ULONG                         outputLength,
+      BYTE *                        outputMessage);
 /*===========================================================================
 METHOD:
    GetRFInfoDetails (Public Method)
