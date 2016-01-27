@@ -50,6 +50,8 @@
 #include "charlietalkError.h"
 #include "charlietalk.h"
 #include "charlietalkCallback.h"
+#include "Gobi3000Translation.h"
+#include "GobiConnectionMgmtAPIEnums.h"
 
 /*====================================================================*
  * program variables;
@@ -78,7 +80,7 @@ ULONG SetNASEventReportCB(
    BYTE                       thresholdsSize,
    INT8 *                     pThresholds )
 {
-   // Set NAS event report callback request?
+   /* Set NAS event report callback request? */
    ULONG status = eGOBI_ERR_GENERAL;
    if ( (handle == 0)
    ||   (thresholdsSize > 0 && pThresholds == 0) )
@@ -86,7 +88,7 @@ ULONG SetNASEventReportCB(
       return status;
    }
 
-   // Configure the QMI service
+   /* Configure the QMI service */
    UINT8 req[1024] = { 0 };
    UINT8 * pData = (UINT8 *)&req[0];
 
@@ -126,7 +128,7 @@ ULONG SetNASEventReportCB(
       return status;
    }
 
-   // Configure the callback with the API
+   /* Configure the callback with the API */
    status = SetGenericCallback( handle, 3, 2, pCallback );
    return status;
 }
@@ -147,17 +149,66 @@ void ChannelChangeCallback(
    ULONG                         outLen,
    const BYTE *                  pOut )
 {
-   ULONG rf_interface, band, channel, status;
+   ULONG rf_interface, band, channel, status, low_channel, high_channel;
+   FILE *inputFile = NULL;
+   char wifi_buffer[MAX_LENGTH], wifi_channel[MAX_LENGTH], *tmp = NULL;
+   int channel_list[MAX_LENGTH], count;
 
    status = GetRFInfoDetails(&rf_interface, &band, &channel);
-   if(status == eGOBI_ERR_NONE)
-   {
-      syslog(LOG_INFO, "RF Interface : %lu", rf_interface);
-      syslog(LOG_INFO, "Active Band : %lu", band);
-      syslog(LOG_INFO, "Active Channel : %lu", channel);
-   }
-   else
+   if(status != eGOBI_ERR_NONE)
    {
       syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      return;
    }
+
+   syslog(LOG_INFO, "RF Interface : %lu", rf_interface);
+   syslog(LOG_INFO, "Active Band : %lu", band);
+   syslog(LOG_INFO, "Active Channel : %lu", channel);
+
+   /* Check the LTE band which has chance to co-exist with WiFi */
+   if(band != eQMINASBandClasses_EUTRABand7)
+   {
+      return;
+   }
+
+   inputFile = fopen ("/usr/lib/charlietalk/lte_channel_table.txt","r");
+   if(inputFile == NULL)
+   {
+      syslog(LOG_ERR, "lte_channel_table.txt : %s", strerror(errno));
+      return;
+   }
+
+   while(fgets(wifi_buffer, MAX_LENGTH, inputFile) != NULL)
+   {
+      if(*wifi_buffer == '#') /* Skip comment lines */
+      {
+         continue;
+      }
+
+      if(sscanf(wifi_buffer,"%lu %lu %s", &low_channel, &high_channel, wifi_channel) != 3)
+      {
+         syslog(LOG_ERR, "lte_channel_table.txt: %s invalid table entry", wifi_buffer);
+         return;
+      }
+
+      strtok(wifi_channel, "\n");
+      if(channel >= low_channel && channel <= high_channel)
+      {
+         tmp = wifi_channel;
+         count = 0;
+
+         /* Converting channel from string format to array of integers */
+         while(*tmp != '\0')
+         {
+            channel_list[count++] = strtoul(tmp, &tmp, 10);
+            if(*tmp != ',' && !*tmp)
+            {
+               /* Need to implement function calls to block WiFi channels i.e channel_list */
+               break;
+            }
+            tmp++;        /* skip comma character */
+         }
+      }
+   }
+   fclose(inputFile);
 }
