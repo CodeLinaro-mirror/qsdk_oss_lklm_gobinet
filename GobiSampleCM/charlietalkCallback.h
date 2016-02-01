@@ -79,3 +79,15 @@ void ChannelChangeCallback(
       GOBIHANDLE                    handle,
       ULONG                         outLen,
       const BYTE *                  pOut );
+/*===========================================================================
+METHOD:
+   BlockWifiChannels
+
+DESCRIPTION:
+   Finds available WiFi interfaces and calls SetWifiChannelBlockingMode and
+ConfigureWifiChannelList
+=============================================================================*/
+
+void BlockWifiChannels(
+      UINT8*                        channel_list,
+      INT32                         count);
