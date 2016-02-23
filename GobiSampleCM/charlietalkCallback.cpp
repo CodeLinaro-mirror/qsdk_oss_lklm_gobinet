@@ -43,6 +43,7 @@
  *--------------------------------------------------------------------*/
 
 #include <syslog.h>
+#include <uci.h>
 
 /*====================================================================*
  * custom header files;
@@ -136,6 +137,75 @@ ULONG SetNASEventReportCB(
 
 /*===========================================================================
 METHOD:
+   BlockWifiChannels
+
+DESCRIPTION:
+   Finds available WiFi interfaces and calls SetWifiChannelBlockingMode and
+ConfigureWifiChannelList
+=============================================================================*/
+
+void BlockWifiChannels(UINT8* channel_list, INT32 count)
+{
+   struct uci_context *context = NULL;
+   struct uci_package *uci_wireless = NULL;
+   struct uci_element *element;
+   const char *wifi_interface = NULL, *wifi_hwmode = NULL, *wifi_disabled = NULL;
+   char ath_interface[MAX_LENGTH];
+   INT32 int_num;
+
+   context = uci_alloc_context();
+   if(context == NULL)
+   {
+      syslog(LOG_INFO, "Failed to load UCI Context");
+      return;
+   }
+
+   if(uci_load(context, "wireless", &uci_wireless))
+   {
+      syslog(LOG_INFO, "Failed to load wireless configuration");
+      uci_free_context(context);
+      return;
+   }
+
+   uci_foreach_element(&uci_wireless->sections, element) {
+      struct uci_section *section = uci_to_section(element);
+      if(strcmp(section->type, "wifi-device") != 0)
+      {
+         continue;
+      }
+
+      wifi_interface = section->e.name;
+      wifi_hwmode = uci_lookup_option_string(context, section, "hwmode");
+      wifi_disabled = uci_lookup_option_string(context, section, "disabled");
+
+      if( wifi_interface != NULL && wifi_hwmode != NULL && ((strstr(wifi_hwmode, "11n") != NULL) \
+         || (strstr(wifi_hwmode, "11b") != NULL) || (strstr(wifi_hwmode, "11g") != NULL)))
+      {
+         if((wifi_disabled == NULL) || (strcmp(wifi_disabled, "0") == 0))
+         {
+            syslog(LOG_INFO, "%s in enable state", wifi_interface);
+            syslog(LOG_INFO, "Setting block mode for %s", wifi_interface);
+            SetWifiChannelBlockingMode(wifi_interface);
+            if(sscanf(wifi_interface, "wifi%d", &int_num) <= 0)
+            {
+               continue;
+            }
+            sprintf(ath_interface, "ath%d", int_num);
+            syslog(LOG_INFO, "Blocking channels on %s", ath_interface);
+            ConfigureWifiChannelList(ath_interface, channel_list, count);
+         }
+         else
+         {
+            syslog(LOG_INFO, "%s in disable state", wifi_interface);
+            /* Need to set channel_block_mode and channel_block_list in wireless config file */
+         }
+      }
+   }
+   uci_free_context(context);
+}
+
+/*===========================================================================
+METHOD:
    ChannelChangeCallback (Public method)
 
 DESCRIPTION:
@@ -152,7 +222,8 @@ void ChannelChangeCallback(
    ULONG rf_interface, band, channel, status, low_channel, high_channel;
    FILE *inputFile = NULL;
    char wifi_buffer[MAX_LENGTH], wifi_channel[MAX_LENGTH], *tmp = NULL;
-   int channel_list[MAX_LENGTH], count;
+   UINT8 channel_list[MAX_LENGTH];
+   INT32 count;
 
    status = GetRFInfoDetails(&rf_interface, &band, &channel);
    if(status != eGOBI_ERR_NONE)
@@ -185,6 +256,7 @@ void ChannelChangeCallback(
          continue;
       }
 
+      memset(wifi_channel, 0, MAX_LENGTH);
       if(sscanf(wifi_buffer,"%lu %lu %s", &low_channel, &high_channel, wifi_channel) != 3)
       {
          syslog(LOG_ERR, "lte_channel_table.txt: %s invalid table entry", wifi_buffer);
@@ -203,7 +275,7 @@ void ChannelChangeCallback(
             channel_list[count++] = strtoul(tmp, &tmp, 10);
             if(*tmp != ',' && !*tmp)
             {
-               /* Need to implement function calls to block WiFi channels i.e channel_list */
+               BlockWifiChannels(channel_list, count);
                break;
             }
             tmp++;        /* skip comma character */
