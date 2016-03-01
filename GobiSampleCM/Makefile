@@ -6,9 +6,9 @@
 # --------------------------------------------------------------------
 
 VPATH=../Core:../Gobi3000Translation:../GobiConnectionMgmt:../GobiSampleCM:../Shared
-CXXFLAGS=-fPIC -DDEBUG -std=c++0x -Wunused-variable -I../Core -I../Gobi3000Translation -I../GobiConnectionMgmt -I../GobiNet -I../Shared
+CXXFLAGS += -fPIC -DDEBUG -std=c++0x -Wunused-variable -I../Core -I../Gobi3000Translation -I../GobiConnectionMgmt -I../GobiNet -I../Shared
+LDFLAGS += -L. -L../Core -L../GobiConnectionMgmt -lCore -lgobicm
 DBGFLAGS=-g3
-LDFLAGS=$(TARGET_LDFLAG)
 
 # ====================================================================
 # rules;
@@ -42,14 +42,14 @@ clean:
 # --------------------------------------------------------------------
 
 charlietalk: charlietalk.o Gobi3000Translation.o Gobi3000TranslationDMS.o Gobi3000TranslationWDS.o Gobi3000TranslationNAS.o charlietalkError.o charlietalkCallback.o charlietalkChannelAvoidance.o
-	${CXX} -o charlietalkd  -luci ${^} ${DBGFLAGS} -L. -L../Core -L../GobiConnectionMgmt -lCore -lgobicm -lpthread -lrt
+	${CXX} -o charlietalkd ${^} ${DBGFLAGS} ${CXXFLAGS} ${LDFLAGS}
 
 # ====================================================================
 # components;
 # --------------------------------------------------------------------
 
 libgobicm: GobiConnectionMgmtExports.o GobiConnectionMgmt.o GobiQMICore.o Comm.o Event.o ProtocolBuffer.o ProtocolLog.o ProtocolNotification.o ProtocolRequest.o ProtocolServer.o QMIBuffers.o QMIProtocolServer.o SharedBuffer.o Socket.o
-	$(CXX) -o ${@} ${^} ${DBGFLAGS} --shared
+	$(CXX) -o ${@} ${^} ${DBGFLAGS} ${CXXFLAGS} --shared
 	ln -fs ${@} libgobicm.so
 libCore.a: Comm.o Event.o ProtocolBuffer.o ProtocolLog.o ProtocolNotification.o ProtocolRequest.o ProtocolServer.o QMIBuffers.o QMIProtocolServer.o SharedBuffer.o Socket.o
 	$(AR) rcs ${@} ${^}
