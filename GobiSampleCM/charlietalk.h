@@ -96,6 +96,12 @@
 #define CLIENT_LENGTH 0x04
 #define CLIENT_VALUE 0x01 //tethered type
 
+//logging
+
+#define TRACE_MSG(log_level, fp, format,...) { \
+         fprintf(fp, format, ##__VA_ARGS__); \
+         fflush(fp); \
+         syslog(log_level, format, ##__VA_ARGS__); }
 /*===========================================================================
 METHOD:
    StartDataSession (Public Method)
