@@ -213,3 +213,17 @@ RETURN VALUE:
 
 ULONG SetWifiChannelBlockingMode(
       const char *                  wname);
+
+/*===========================================================================
+METHOD:
+   TriggerAutomaticChannelSelection
+
+DESCRIPTION:
+   calls ioctl to trigger ACS
+
+RETURN VALUE:
+   int      -      Error code
+===========================================================================*/
+
+int TriggerAutomaticChannelSelection(
+      const char *                  ath_interface);

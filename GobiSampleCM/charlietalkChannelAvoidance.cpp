@@ -179,3 +179,39 @@ ULONG SetWifiChannelBlockingMode(const char *wname)
    }
    return 0;
 }
+
+/*===========================================================================
+METHOD:
+   TriggerAutomaticChannelSelection
+
+DESCRIPTION:
+   calls ioctl to trigger ACS
+
+RETURN VALUE:
+   int      -      Error code
+===========================================================================*/
+
+int TriggerAutomaticChannelSelection(const char *ath_interface)
+{
+   INT32 sock;
+   struct iwreq iwr;
+
+   if((sock = socket(AF_INET, SOCK_DGRAM, 0)) == -1)
+   {
+      TRACE_MSG(LOG_ERR, fp, "TriggerAutomaticChannelSelection: Socket creation failure\n");
+      return -1;
+   }
+
+   memset(&iwr, 0, sizeof(iwr));
+   strncpy(iwr.ifr_name, ath_interface, sizeof(iwr.ifr_name));
+   iwr.u.freq.e = 0;
+   iwr.u.freq.m = 0; /* setting channel as 0 will trigger ACS */
+
+   if (ioctl(sock, SIOCSIWFREQ, &iwr) < 0)
+   {
+      TRACE_MSG(LOG_ERR, fp, "Triggering ACS failed\n");
+      return -1;
+   }
+   close(sock);
+   return 0;
+}

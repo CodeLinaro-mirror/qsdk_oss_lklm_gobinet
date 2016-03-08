@@ -280,6 +280,7 @@ void BlockWifiChannels(char * channels)
             sprintf(ath_interface, "ath%d", int_num);
             TRACE_MSG(LOG_INFO, fp, "Blocking channels on %s\n", ath_interface);
             ConfigureWifiChannelList(ath_interface, channel_list, count);
+            TriggerAutomaticChannelSelection(ath_interface);
          }
          else
          {
