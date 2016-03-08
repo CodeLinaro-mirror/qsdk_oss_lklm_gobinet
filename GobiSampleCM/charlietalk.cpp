@@ -38,6 +38,12 @@
  *--------------------------------------------------------------------*/
 
 /*====================================================================*
+ * system header files;
+ *--------------------------------------------------------------------*/
+
+#include <uci.h>
+
+/*====================================================================*
  * Include files;
  *--------------------------------------------------------------------*/
 
@@ -99,18 +105,17 @@ void Disconnect(int signal_number)
    BYTE inputMessage[MAX_LENGTH];
    ULONG inputLength = MAX_LENGTH;
 
+   DeleteChannelBlockList();
    status = PackStopDataSession(&inputLength, inputMessage, SessionID);
    if(status != eGOBI_ERR_NONE)
    {
       TRACE_MSG(LOG_ERR, fp, "%s : %lu\n", (char *) errorMessage(status), status);
-      return;
    }
 
    status = WDSStopNetworkInterface(handle, TIMEOUT, inputLength, inputMessage, 0, 0);
    if(status != eGOBI_ERR_NONE)
    {
       TRACE_MSG(LOG_ERR, fp, "%s : %lu\n", (char *) errorMessage(status), status);
-      return;
    }
 
    TRACE_MSG(LOG_INFO, fp, "Session stopped with session id : %lu\n", SessionID);
@@ -118,7 +123,6 @@ void Disconnect(int signal_number)
    if(status != eGOBI_ERR_NONE)
    {
       TRACE_MSG(LOG_ERR, fp, "%s : %lu\n", (char *) errorMessage(status), status);
-      return;
    }
    TRACE_MSG(LOG_INFO, fp, "Charlietalk stopped");
    fclose(fp);

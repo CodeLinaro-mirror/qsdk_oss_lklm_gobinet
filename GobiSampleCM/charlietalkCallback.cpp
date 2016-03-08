@@ -58,8 +58,77 @@
  * program variables;
  *--------------------------------------------------------------------*/
 
+int iface_count;
+char *iface_names[MAX_LENGTH];
 extern GOBIHANDLE handle;
 extern FILE *fp;
+
+void DeleteChannelBlockList()
+{
+   struct uci_context *context = NULL;
+   struct uci_package *uci_wireless = NULL;
+   struct uci_ptr ptr;
+   char *errormessage[1], wifi_iface[MAX_LENGTH];
+
+   context = uci_alloc_context();
+   if(context == NULL)
+   {
+      uci_get_errorstr(context, errormessage, NULL);
+      TRACE_MSG(LOG_INFO, fp, "%s\n", errormessage[0]);
+      return;
+   }
+
+   if(uci_load(context, "wireless", &uci_wireless))
+   {
+      uci_get_errorstr(context, errormessage, NULL);
+      TRACE_MSG(LOG_INFO, fp, "%s\n", errormessage[0]);
+      uci_free_context(context);
+      return;
+   }
+   for(int i = 0; i < iface_count; i++)
+   {
+      sprintf(wifi_iface,"wireless.%s.channel_block_list", iface_names[i]);
+      if(uci_lookup_ptr(context, &ptr, wifi_iface, true) != UCI_OK)
+      {
+         uci_get_errorstr(context, errormessage, NULL);
+         TRACE_MSG(LOG_INFO, fp, "%s\n", errormessage[0]);
+         continue;
+      }
+      TRACE_MSG(LOG_INFO, fp, "Deleting channel_block_list from %s\n", iface_names[i]);
+      if(uci_delete(context, &ptr) != UCI_OK)
+      {
+         uci_get_errorstr(context, errormessage, NULL);
+         TRACE_MSG(LOG_INFO, fp, "%s", errormessage[0]);
+         continue;
+      }
+      TRACE_MSG(LOG_INFO, fp, "Deleting channel_block_list from %s : success\n", iface_names[i]);
+      TRACE_MSG(LOG_INFO, fp, "Saving uci changes\n");
+      if(uci_save(context, ptr.p) != 0)
+      {
+         uci_get_errorstr(context, errormessage, NULL);
+         TRACE_MSG(LOG_INFO, fp, "%s\n", errormessage[0]);
+         continue;
+      }
+      TRACE_MSG(LOG_INFO, fp, "Saving uci changes : success\n");
+   }
+   if(iface_count)
+   {
+      if(uci_commit(context, &ptr.p, false) == UCI_OK)
+      {
+         TRACE_MSG(LOG_INFO, fp, "Commit changes : success\n");
+      }
+      else
+      {
+         TRACE_MSG(LOG_INFO, fp, "Commit changes : failed\n");
+      }
+   }
+
+   for(int i = 0; i < iface_count; i++)
+   {
+      free(iface_names[i]);
+   }
+   uci_free_context(context);
+}
 
 /*===========================================================================
 METHOD:
@@ -188,6 +257,8 @@ void BlockWifiChannels(char * channels)
       return;
    }
 
+   DeleteChannelBlockList();
+   iface_count = 0;
    uci_foreach_element(&uci_wireless->sections, element)
    {
       struct uci_section *section = uci_to_section(element);
@@ -226,6 +297,10 @@ void BlockWifiChannels(char * channels)
             iface_device = uci_lookup_option_string(context, iface_section, "device");
             if(iface_device != NULL && (strcmp(iface_device, wifi_interface) == 0))
             {
+               iface_names[iface_count] = (char *) malloc(strlen(iface_section->e.name) + 1);
+               memset(iface_names[iface_count], 0, strlen(iface_section->e.name) + 1);
+               strncpy(iface_names[iface_count], iface_section->e.name, strlen(iface_section->e.name));
+               iface_names[iface_count++][strlen(iface_section->e.name)] = '\0';
                iface_name = iface_section->e.name;
                break;
             }
@@ -266,15 +341,18 @@ void BlockWifiChannels(char * channels)
          TRACE_MSG(LOG_INFO, fp, "Saving uci changes : success\n");
       }
    }
-   if(uci_commit(context, &ptr.p, false) == UCI_OK)
+   if(iface_count)
    {
-      TRACE_MSG(LOG_INFO, fp, "Commit changes : success\n");
+      if(uci_commit(context, &ptr.p, false) == UCI_OK)
+      {
+         TRACE_MSG(LOG_INFO, fp, "Commit changes : success\n");
+      }
+      else
+      {
+         TRACE_MSG(LOG_INFO, fp, "Commit changes : failed\n");
+      }
+      uci_free_context(context);
    }
-   else
-   {
-      TRACE_MSG(LOG_INFO, fp, "Commit changes : failed\n");
-   }
-   uci_free_context(context);
 }
 
 /*===========================================================================

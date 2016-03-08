@@ -90,3 +90,5 @@ blocked channel entries to wireless config file
 
 void BlockWifiChannels(
       char *                        channels);
+
+void DeleteChannelBlockList();
