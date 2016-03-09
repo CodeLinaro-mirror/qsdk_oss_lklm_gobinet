@@ -84,10 +84,9 @@ METHOD:
    BlockWifiChannels
 
 DESCRIPTION:
-   Finds available WiFi interfaces and calls SetWifiChannelBlockingMode and
-ConfigureWifiChannelList
+   Finds available WiFi interfaces, call ConfigureWifiChannelList and set
+blocked channel entries to wireless config file
 =============================================================================*/
 
 void BlockWifiChannels(
-      UINT8*                        channel_list,
-      INT32                         count);
+      char *                        channels);

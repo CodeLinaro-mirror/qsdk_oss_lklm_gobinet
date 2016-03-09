@@ -53,6 +53,7 @@
 GOBIHANDLE handle;
 ULONG SessionID = 0xFFFFFFFF; // Assume failure initially
 ULONG FailureCode = 0xFFFFFFFF;
+FILE *fp;
 
 /*===========================================================================
 METHOD:
@@ -80,7 +81,7 @@ ULONG StartDataSession(ULONG outputLength, BYTE * outputMessage)
    {
       return status;
    }
-   syslog(LOG_INFO, "Session started with session id : %lu\n", SessionID);
+   TRACE_MSG(LOG_INFO, fp, "Session started with session id : %lu\n", SessionID);
    return eGOBI_ERR_NONE;
 }
 
@@ -101,25 +102,26 @@ void Disconnect(int signal_number)
    status = PackStopDataSession(&inputLength, inputMessage, SessionID);
    if(status != eGOBI_ERR_NONE)
    {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      TRACE_MSG(LOG_ERR, fp, "%s : %lu\n", (char *) errorMessage(status), status);
       return;
    }
 
    status = WDSStopNetworkInterface(handle, TIMEOUT, inputLength, inputMessage, 0, 0);
    if(status != eGOBI_ERR_NONE)
    {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      TRACE_MSG(LOG_ERR, fp, "%s : %lu\n", (char *) errorMessage(status), status);
       return;
    }
 
-   syslog(LOG_INFO, "Session stopped with session id : %lu\n", SessionID);
+   TRACE_MSG(LOG_INFO, fp, "Session stopped with session id : %lu\n", SessionID);
    status = GobiDisconnect(handle);
    if(status != eGOBI_ERR_NONE)
    {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      TRACE_MSG(LOG_ERR, fp, "%s : %lu\n", (char *) errorMessage(status), status);
       return;
    }
-   syslog(LOG_INFO, "Charlietalk stopped");
+   TRACE_MSG(LOG_INFO, fp, "Charlietalk stopped");
+   fclose(fp);
    closelog();
    exit(0);
 }
@@ -192,7 +194,7 @@ ULONG ParseGetNetworkDetails( ULONG outputLength, BYTE * outputMessage)
    }
    sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(ipAddress,3), EXTRACT_BYTE(ipAddress,2), \
    EXTRACT_BYTE(ipAddress,1), EXTRACT_BYTE(ipAddress, 0));
-   syslog(LOG_INFO, "IPAddress : %s", command);
+   TRACE_MSG(LOG_INFO, fp, "IPAddress : %s\n", command);
    memset(command, 0, sizeof(command));
 
    //Parse Subnet mask
@@ -203,7 +205,7 @@ ULONG ParseGetNetworkDetails( ULONG outputLength, BYTE * outputMessage)
    }
    sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(subnetMask,3), EXTRACT_BYTE(subnetMask,2), \
    EXTRACT_BYTE(subnetMask,1), EXTRACT_BYTE(subnetMask,0));
-   syslog(LOG_INFO, "SubnetMask : %s", command);
+   TRACE_MSG(LOG_INFO, fp, "SubnetMask : %s\n", command);
    memset(command, 0, sizeof(command));
 
    //Parse Gateway
@@ -214,7 +216,7 @@ ULONG ParseGetNetworkDetails( ULONG outputLength, BYTE * outputMessage)
    }
    sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(gateway,3), EXTRACT_BYTE(gateway,2), \
    EXTRACT_BYTE(gateway,1), EXTRACT_BYTE(gateway,0));
-   syslog(LOG_INFO, "Gateway : %s", command);
+   TRACE_MSG(LOG_INFO, fp, "Gateway : %s\n", command);
    memset(command, 0, sizeof(command));
 
    //Parse primary and secondary DNS
@@ -225,10 +227,10 @@ ULONG ParseGetNetworkDetails( ULONG outputLength, BYTE * outputMessage)
    }
    sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(primaryDNS,3), EXTRACT_BYTE(primaryDNS,2), \
    EXTRACT_BYTE(primaryDNS,1), EXTRACT_BYTE(primaryDNS,0));
-   syslog(LOG_INFO, "Primary dns : %s\n", command);
+   TRACE_MSG(LOG_INFO, fp, "Primary dns : %s\n", command);
    sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(secondaryDNS,3), EXTRACT_BYTE(secondaryDNS,2), \
    EXTRACT_BYTE(secondaryDNS,1), EXTRACT_BYTE(secondaryDNS,0));
-   syslog(LOG_INFO, "Secondary dns : %s", command);
+   TRACE_MSG(LOG_INFO, fp, "Secondary dns : %s\n", command);
    memset(command, 0,sizeof(command));
    return eGOBI_ERR_NONE;
 }
@@ -265,7 +267,7 @@ ULONG GetRFInfoDetails(ULONG *rf_interface, ULONG *band, ULONG *channel)
    }
    if(instances < 1)
    {
-      syslog(LOG_ERR, "Invalid number of instances");
+      TRACE_MSG(LOG_ERR, fp, "Invalid number of instances\n");
       return -1;
    }
    *rf_interface = *instanceitem++;
@@ -300,8 +302,15 @@ int main (int argc, char * argv [])
 
    // Logging
    openlog("charlietalkd", LOG_PID, LOG_DAEMON);
-   syslog(LOG_INFO, "Charlietalkd started\n");
 
+   fp = fopen("/tmp/charlietalk", "a+");
+   if(fp == NULL)
+   {
+      syslog(LOG_ERR, "/tmp/charlietalk: %s", strerror(errno));
+      return -1;
+   }
+
+   TRACE_MSG(LOG_INFO, fp, "Charlietalkd started\n");
    // Register to handle signals
    signal_setup();
 
@@ -309,7 +318,7 @@ int main (int argc, char * argv [])
    status = GobiConnect(device, &services_count, services, &handle);
    if(status != eGOBI_ERR_NONE)
    {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      TRACE_MSG(LOG_ERR, fp, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
 
@@ -317,7 +326,7 @@ int main (int argc, char * argv [])
    status = qmux_fill_buffer(&inputLength, inputMessage, sizeof(inputMessage));
    if(status != eGOBI_ERR_NONE)
    {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      TRACE_MSG(LOG_ERR, fp, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
 
@@ -325,7 +334,7 @@ int main (int argc, char * argv [])
    status = WDSMuxBinding(handle, TIMEOUT, inputLength, &inputMessage[0], &outputLength, outputMessage);
    if(status != eGOBI_ERR_NONE)
    {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      TRACE_MSG(LOG_ERR, fp, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
 
@@ -333,7 +342,7 @@ int main (int argc, char * argv [])
    status = SetNASEventReportCB(ChannelChangeCallback, 1, &thresholds[0]);
    if(status != eGOBI_ERR_NONE)
    {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      TRACE_MSG(LOG_ERR, fp, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
 
@@ -342,7 +351,7 @@ int main (int argc, char * argv [])
    status = StartDataSession(outputLength, outputMessage);
    if(status != eGOBI_ERR_NONE)
    {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      TRACE_MSG(LOG_ERR, fp, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
 
@@ -351,7 +360,7 @@ int main (int argc, char * argv [])
    status = PackGetIPAddress(&inputLength, inputMessage);
    if(status != eGOBI_ERR_NONE)
    {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      TRACE_MSG(LOG_ERR, fp, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
 
@@ -359,7 +368,7 @@ int main (int argc, char * argv [])
    status = WDSGetCurrentSettings(handle, TIMEOUT, inputLength, &inputMessage[0], &outputLength, outputMessage);
    if(status != eGOBI_ERR_NONE)
    {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      TRACE_MSG(LOG_ERR, fp, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
 
@@ -367,7 +376,7 @@ int main (int argc, char * argv [])
    status = ParseGetNetworkDetails(outputLength, outputMessage);
    if(status != eGOBI_ERR_NONE)
    {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      TRACE_MSG(LOG_ERR, fp, "%s : %lu\n", (char *) errorMessage(status), status);
       return -1;
    }
 

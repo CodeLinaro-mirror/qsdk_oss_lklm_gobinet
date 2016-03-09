@@ -59,6 +59,7 @@
  *--------------------------------------------------------------------*/
 
 extern GOBIHANDLE handle;
+extern FILE *fp;
 
 /*===========================================================================
 METHOD:
@@ -140,34 +141,55 @@ METHOD:
    BlockWifiChannels
 
 DESCRIPTION:
-   Finds available WiFi interfaces and calls SetWifiChannelBlockingMode and
-ConfigureWifiChannelList
+   Finds available WiFi interfaces, call ConfigureWifiChannelList and set
+blocked channel entries to wireless config file
 =============================================================================*/
 
-void BlockWifiChannels(UINT8* channel_list, INT32 count)
+void BlockWifiChannels(char * channels)
 {
    struct uci_context *context = NULL;
    struct uci_package *uci_wireless = NULL;
-   struct uci_element *element;
-   const char *wifi_interface = NULL, *wifi_hwmode = NULL, *wifi_disabled = NULL;
-   char ath_interface[MAX_LENGTH];
-   INT32 int_num;
+   struct uci_element *element, *iface_element;
+   struct uci_ptr ptr;
+   const char *wifi_interface = NULL, *wifi_hwmode = NULL, *wifi_disabled = NULL, *iface_device = NULL, *iface_name = NULL;
+   char ath_interface[MIN_LENGTH], wifi_iface[MAX_LENGTH], *errormessage[MAX_LENGTH], *tmp = NULL;
+   UINT8 channel_list[MAX_LENGTH];
+   INT32 int_num, count = 0;
+
+   tmp = channels;
+   while(*tmp)
+   {
+      channel_list[count] = strtoul(tmp, &tmp, 10);
+      if(!channel_list[count++] || (*tmp != ',') || (!*(tmp+1)))
+      {
+         break;
+      }
+      tmp++;
+   }
+   if(*tmp)
+   {
+      TRACE_MSG(LOG_ERR, fp, "lte_channel_table.txt: Invalid channel list\n");
+      return;
+   }
 
    context = uci_alloc_context();
    if(context == NULL)
    {
-      syslog(LOG_INFO, "Failed to load UCI Context");
+      uci_get_errorstr(context, errormessage, NULL);
+      TRACE_MSG(LOG_INFO, fp, "%s\n", errormessage[0]);
       return;
    }
 
    if(uci_load(context, "wireless", &uci_wireless))
    {
-      syslog(LOG_INFO, "Failed to load wireless configuration");
+      uci_get_errorstr(context, errormessage, NULL);
+      TRACE_MSG(LOG_INFO, fp, "%s\n", errormessage[0]);
       uci_free_context(context);
       return;
    }
 
-   uci_foreach_element(&uci_wireless->sections, element) {
+   uci_foreach_element(&uci_wireless->sections, element)
+   {
       struct uci_section *section = uci_to_section(element);
       if(strcmp(section->type, "wifi-device") != 0)
       {
@@ -176,30 +198,81 @@ void BlockWifiChannels(UINT8* channel_list, INT32 count)
 
       wifi_interface = section->e.name;
       wifi_hwmode = uci_lookup_option_string(context, section, "hwmode");
-      wifi_disabled = uci_lookup_option_string(context, section, "disabled");
 
-      if( wifi_interface != NULL && wifi_hwmode != NULL && ((strstr(wifi_hwmode, "11n") != NULL) \
-         || (strstr(wifi_hwmode, "11b") != NULL) || (strstr(wifi_hwmode, "11g") != NULL)))
+      if( wifi_interface != NULL && (sscanf(wifi_interface, "wifi%d", &int_num) == 1) && wifi_hwmode != NULL
+         && ((strstr(wifi_hwmode, "11n") != NULL) || (strstr(wifi_hwmode, "11b") != NULL) || (strstr(wifi_hwmode, "11g") != NULL)))
       {
+         wifi_disabled = uci_lookup_option_string(context, section, "disabled");
          if((wifi_disabled == NULL) || (strcmp(wifi_disabled, "0") == 0))
          {
-            syslog(LOG_INFO, "%s in enable state", wifi_interface);
-            syslog(LOG_INFO, "Setting block mode for %s", wifi_interface);
-            SetWifiChannelBlockingMode(wifi_interface);
-            if(sscanf(wifi_interface, "wifi%d", &int_num) <= 0)
-            {
-               continue;
-            }
+            TRACE_MSG(LOG_INFO, fp, "%s in enable state\n", wifi_interface);
             sprintf(ath_interface, "ath%d", int_num);
-            syslog(LOG_INFO, "Blocking channels on %s", ath_interface);
+            TRACE_MSG(LOG_INFO, fp, "Blocking channels on %s\n", ath_interface);
             ConfigureWifiChannelList(ath_interface, channel_list, count);
          }
          else
          {
-            syslog(LOG_INFO, "%s in disable state", wifi_interface);
-            /* Need to set channel_block_mode and channel_block_list in wireless config file */
+            TRACE_MSG(LOG_INFO, fp, "%s in disable state\n", wifi_interface);
          }
+
+         iface_device = iface_name = NULL;
+         uci_foreach_element(&uci_wireless->sections, iface_element)
+         {
+            struct uci_section *iface_section = uci_to_section(iface_element);
+            if(strcmp(iface_section->type, "wifi-iface") != 0)
+            {
+               continue;
+            }
+            iface_device = uci_lookup_option_string(context, iface_section, "device");
+            if(iface_device != NULL && (strcmp(iface_device, wifi_interface) == 0))
+            {
+               iface_name = iface_section->e.name;
+               break;
+            }
+         }
+
+         if(!iface_name)
+         {
+            TRACE_MSG(LOG_INFO, fp, "No VAPs found for %s\n", wifi_interface);
+            continue;
+         }
+         sprintf(wifi_iface,"wireless.%s.channel_block_list", iface_name);
+         if(uci_lookup_ptr(context, &ptr, wifi_iface, true) != UCI_OK)
+         {
+            uci_get_errorstr(context, errormessage, NULL);
+            TRACE_MSG(LOG_INFO, fp, "%s\n", errormessage[0]);
+            continue;
+         }
+         if(ptr.o == NULL)
+         {
+            ptr.option = "channel_block_list";
+         }
+         ptr.value=channels;
+         TRACE_MSG(LOG_INFO, fp, "Setting channel_block_list to %s\n", iface_name);
+         if(uci_set(context, &ptr) != UCI_OK)
+         {
+            uci_get_errorstr(context, errormessage, NULL);
+            TRACE_MSG(LOG_INFO, fp, "%s\n", errormessage[0]);
+            continue;
+         }
+         TRACE_MSG(LOG_INFO, fp, "Setting channel_block_list to %s : success\n", iface_name);
+         TRACE_MSG(LOG_INFO, fp, "Saving uci changes\n");
+         if(uci_save(context, ptr.p) != 0)
+         {
+            uci_get_errorstr(context, errormessage, NULL);
+            TRACE_MSG(LOG_INFO, fp, "%s\n", errormessage[0]);
+            continue;
+         }
+         TRACE_MSG(LOG_INFO, fp, "Saving uci changes : success\n");
       }
+   }
+   if(uci_commit(context, &ptr.p, false) == UCI_OK)
+   {
+      TRACE_MSG(LOG_INFO, fp, "Commit changes : success\n");
+   }
+   else
+   {
+      TRACE_MSG(LOG_INFO, fp, "Commit changes : failed\n");
    }
    uci_free_context(context);
 }
@@ -221,20 +294,18 @@ void ChannelChangeCallback(
 {
    ULONG rf_interface, band, channel, status, low_channel, high_channel;
    FILE *inputFile = NULL;
-   char wifi_buffer[MAX_LENGTH], wifi_channel[MAX_LENGTH], *tmp = NULL;
-   UINT8 channel_list[MAX_LENGTH];
-   INT32 count;
+   char wifi_buffer[MAX_LENGTH], wifi_channel[MAX_LENGTH];
 
    status = GetRFInfoDetails(&rf_interface, &band, &channel);
    if(status != eGOBI_ERR_NONE)
    {
-      syslog(LOG_ERR, "%s : %lu\n", (char *) errorMessage(status), status);
+      TRACE_MSG(LOG_ERR, fp, "%s : %lu\n", (char *) errorMessage(status), status);
       return;
    }
 
-   syslog(LOG_INFO, "RF Interface : %lu", rf_interface);
-   syslog(LOG_INFO, "Active Band : %lu", band);
-   syslog(LOG_INFO, "Active Channel : %lu", channel);
+   TRACE_MSG(LOG_INFO, fp, "RF Interface : %lu\n", rf_interface);
+   TRACE_MSG(LOG_INFO, fp, "Active Band : %lu\n", band);
+   TRACE_MSG(LOG_INFO, fp, "Active Channel : %lu\n", channel);
 
    /* Check the LTE band which has chance to co-exist with WiFi */
    if(band != eQMINASBandClasses_EUTRABand7)
@@ -245,7 +316,7 @@ void ChannelChangeCallback(
    inputFile = fopen ("/usr/lib/charlietalk/lte_channel_table.txt","r");
    if(inputFile == NULL)
    {
-      syslog(LOG_ERR, "lte_channel_table.txt : %s", strerror(errno));
+      TRACE_MSG(LOG_ERR, fp, "lte_channel_table.txt : %s\n", strerror(errno));
       return;
    }
 
@@ -259,27 +330,14 @@ void ChannelChangeCallback(
       memset(wifi_channel, 0, MAX_LENGTH);
       if(sscanf(wifi_buffer,"%lu %lu %s", &low_channel, &high_channel, wifi_channel) != 3)
       {
-         syslog(LOG_ERR, "lte_channel_table.txt: %s invalid table entry", wifi_buffer);
+         TRACE_MSG(LOG_ERR, fp, "lte_channel_table.txt: %s invalid table entry\n", wifi_buffer);
          return;
       }
 
       strtok(wifi_channel, "\n");
       if(channel >= low_channel && channel <= high_channel)
       {
-         tmp = wifi_channel;
-         count = 0;
-
-         /* Converting channel from string format to array of integers */
-         while(*tmp != '\0')
-         {
-            channel_list[count++] = strtoul(tmp, &tmp, 10);
-            if(*tmp != ',' && !*tmp)
-            {
-               BlockWifiChannels(channel_list, count);
-               break;
-            }
-            tmp++;        /* skip comma character */
-         }
+         BlockWifiChannels(wifi_channel);
       }
    }
    fclose(inputFile);

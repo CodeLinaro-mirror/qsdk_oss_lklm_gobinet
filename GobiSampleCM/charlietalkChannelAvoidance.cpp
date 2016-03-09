@@ -76,6 +76,12 @@
 #define OL_ATH_PARAM_ACS_BLOCK_MODE 205
 #define BLOCK_MODE 0x03
 
+/*====================================================================*
+ * program variables;
+ *--------------------------------------------------------------------*/
+
+extern FILE *fp;
+
 /*===========================================================================
 METHOD:
    ConfigureWifiChannelList
@@ -99,7 +105,7 @@ ULONG ConfigureWifiChannelList(const char *ifname, UINT8 *channel, INT32 count)
 
    if((sock = socket(AF_INET, SOCK_DGRAM, 0)) == -1)
    {
-      syslog(LOG_ERR, "ChannelBlock: Socket creation failure");
+      TRACE_MSG(LOG_ERR, fp, "ChannelBlock: Socket creation failure\n");
       return -1;
    }
 
@@ -116,20 +122,20 @@ ULONG ConfigureWifiChannelList(const char *ifname, UINT8 *channel, INT32 count)
 
    if(ioctl(sock, IEEE80211_IOCTL_DBGREQ, &iwr) < 0)
    {
-      syslog(LOG_INFO, "ChannelBlock: Set block channel list  failed");
+      TRACE_MSG(LOG_INFO, fp, "ChannelBlock: Set block channel list  failed\n");
       return -1;
    }
 
    if(!channel[0])
    {
-      syslog(LOG_INFO, "List Flushed");
+      TRACE_MSG(LOG_INFO, fp, "List Flushed\n");
    }
    else
    {
-      syslog(LOG_INFO, "ChannelBlock: %d channels are blocked from Channel selection algorithm", count);
+      TRACE_MSG(LOG_INFO, fp, "ChannelBlock: %d channels are blocked from Channel selection algorithm\n", count);
       for(i=0; i<count; i++)
       {
-         syslog(LOG_INFO, "Channel %d", channel[i]);
+         TRACE_MSG(LOG_INFO, fp, "Channel %d\n", channel[i]);
       }
    }
    return 0;
@@ -155,7 +161,7 @@ ULONG SetWifiChannelBlockingMode(const char *wname)
 
    if((sock = socket(AF_INET, SOCK_DGRAM, 0)) == -1)
    {
-      syslog(LOG_ERR, "ChannelBlockMode: Socket creation failure");
+      TRACE_MSG(LOG_ERR, fp, "ChannelBlockMode: Socket creation failure\n");
       return -1;
    }
 
@@ -168,7 +174,7 @@ ULONG SetWifiChannelBlockingMode(const char *wname)
 
    if(ioctl(sock, ATH_HAL_IOCTL_SETPARAM, &iwr) < 0)
    {
-      syslog(LOG_ERR, "ChannelBlockMode: set block mode failed for %s", wname);
+      TRACE_MSG(LOG_ERR, fp, "ChannelBlockMode: set block mode failed for %s\n", wname);
       return -1;
    }
    return 0;
