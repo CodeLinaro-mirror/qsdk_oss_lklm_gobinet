@@ -221,7 +221,7 @@ void BlockWifiChannels(char * channels)
    struct uci_element *element, *iface_element;
    struct uci_ptr ptr;
    const char *wifi_interface = NULL, *wifi_hwmode = NULL, *wifi_disabled = NULL, *iface_device = NULL, *iface_name = NULL;
-   char ath_interface[MIN_LENGTH], wifi_iface[MAX_LENGTH], *errormessage[MAX_LENGTH], *tmp = NULL;
+   char ath_interface[ATH_MAX_LENGTH], wifi_iface[MAX_LENGTH], *errormessage[MAX_LENGTH], *tmp = NULL;
    UINT8 channel_list[MAX_LENGTH];
    INT32 int_num, count = 0;
 
