@@ -48,7 +48,7 @@
  *   program constants;
  *--------------------------------------------------------------------*/
 
-#define GOBI_ERR_MAXCOUNT 45
+#define GOBI_ERR_MAXCOUNT 44
 #define QMI_ERR_MAXCOUNT 98
 #define QMI_ERR_BASE 1000
 

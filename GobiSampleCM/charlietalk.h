@@ -76,6 +76,7 @@
 #define TIMEOUT 300000
 #define MAX_LENGTH 1024
 #define MIN_LENGTH 8
+#define ATH_MAX_LENGTH 14
 #define EXTRACT_BYTE(value,position) \
         ((value & (0xFF << ( position * 8))) >> (position * 8))
 #define MAX_INSTANCES 1
