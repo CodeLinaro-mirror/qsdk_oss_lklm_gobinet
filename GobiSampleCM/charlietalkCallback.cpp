@@ -87,7 +87,7 @@ void DeleteChannelBlockList()
    }
    for(int i = 0; i < iface_count; i++)
    {
-      sprintf(wifi_iface,"wireless.%s.channel_block_list", iface_names[i]);
+      snprintf(wifi_iface, sizeof(wifi_iface), "wireless.%s.channel_block_list", iface_names[i]);
       if(uci_lookup_ptr(context, &ptr, wifi_iface, true) != UCI_OK)
       {
          uci_get_errorstr(context, errormessage, NULL);
@@ -277,7 +277,7 @@ void BlockWifiChannels(char * channels)
          if((wifi_disabled == NULL) || (strcmp(wifi_disabled, "0") == 0))
          {
             TRACE_MSG(LOG_INFO, fp, "%s in enable state\n", wifi_interface);
-            sprintf(ath_interface, "ath%d", int_num);
+            snprintf(ath_interface, sizeof(ath_interface),"ath%d", int_num);
             TRACE_MSG(LOG_INFO, fp, "Blocking channels on %s\n", ath_interface);
             ConfigureWifiChannelList(ath_interface, channel_list, count);
             TriggerAutomaticChannelSelection(ath_interface);
@@ -312,7 +312,7 @@ void BlockWifiChannels(char * channels)
             TRACE_MSG(LOG_INFO, fp, "No VAPs found for %s\n", wifi_interface);
             continue;
          }
-         sprintf(wifi_iface,"wireless.%s.channel_block_list", iface_name);
+         snprintf(wifi_iface, sizeof(wifi_iface), "wireless.%s.channel_block_list", iface_name);
          if(uci_lookup_ptr(context, &ptr, wifi_iface, true) != UCI_OK)
          {
             uci_get_errorstr(context, errormessage, NULL);
