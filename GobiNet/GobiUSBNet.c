@@ -1042,6 +1042,10 @@ static int GobiNetDriver_rx_fixup(struct usbnet *dev, struct sk_buff *skb_in)
 			return 1;
 		}
 		skbn = netdev_alloc_skb(dev->net, packet_len);
+		if (!skbn) {
+			printk ("skb mem allocation failed\n");
+			return 0;
+		}
 		skb_put(skbn, packet_len);
 		memcpy(skbn->data, skb_in->data + offset + sizeof(struct qmap_hdr), packet_len);
 		eth = (struct ethhdr *)skb_push(skbn,ETH_HLEN);
