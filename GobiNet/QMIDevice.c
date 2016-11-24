@@ -449,6 +449,11 @@ void ReadCallback( struct urb * pReadURB )
       {
          // Make copy of pData
          pDataCopy = kmalloc( dataSize, GFP_ATOMIC );
+         if (pDataCopy == NULL)
+         {
+            spin_unlock_irqrestore( &pDev->mQMIDev.mClientMemLock, flags );
+            return;
+         }
          memcpy( pDataCopy, pData, dataSize );
 
          if (AddToReadMemList( pDev,
