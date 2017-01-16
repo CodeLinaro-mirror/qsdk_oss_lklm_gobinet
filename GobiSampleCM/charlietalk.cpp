@@ -196,7 +196,7 @@ ULONG ParseGetNetworkDetails( ULONG outputLength, BYTE * outputMessage)
    {
       return status;
    }
-   sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(ipAddress,3), EXTRACT_BYTE(ipAddress,2), \
+   snprintf(command, sizeof(command), "%lu.%lu.%lu.%lu", EXTRACT_BYTE(ipAddress,3), EXTRACT_BYTE(ipAddress,2), \
    EXTRACT_BYTE(ipAddress,1), EXTRACT_BYTE(ipAddress, 0));
    TRACE_MSG(LOG_INFO, fp, "IPAddress : %s\n", command);
    memset(command, 0, sizeof(command));
@@ -207,7 +207,7 @@ ULONG ParseGetNetworkDetails( ULONG outputLength, BYTE * outputMessage)
    {
       return status;
    }
-   sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(subnetMask,3), EXTRACT_BYTE(subnetMask,2), \
+   snprintf(command, sizeof(command), "%lu.%lu.%lu.%lu", EXTRACT_BYTE(subnetMask,3), EXTRACT_BYTE(subnetMask,2), \
    EXTRACT_BYTE(subnetMask,1), EXTRACT_BYTE(subnetMask,0));
    TRACE_MSG(LOG_INFO, fp, "SubnetMask : %s\n", command);
    memset(command, 0, sizeof(command));
@@ -218,7 +218,7 @@ ULONG ParseGetNetworkDetails( ULONG outputLength, BYTE * outputMessage)
    {
       return status;
    }
-   sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(gateway,3), EXTRACT_BYTE(gateway,2), \
+   snprintf(command, sizeof(command), "%lu.%lu.%lu.%lu", EXTRACT_BYTE(gateway,3), EXTRACT_BYTE(gateway,2), \
    EXTRACT_BYTE(gateway,1), EXTRACT_BYTE(gateway,0));
    TRACE_MSG(LOG_INFO, fp, "Gateway : %s\n", command);
    memset(command, 0, sizeof(command));
@@ -229,10 +229,10 @@ ULONG ParseGetNetworkDetails( ULONG outputLength, BYTE * outputMessage)
    {
       return status;
    }
-   sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(primaryDNS,3), EXTRACT_BYTE(primaryDNS,2), \
+   snprintf(command, sizeof(command), "%lu.%lu.%lu.%lu", EXTRACT_BYTE(primaryDNS,3), EXTRACT_BYTE(primaryDNS,2), \
    EXTRACT_BYTE(primaryDNS,1), EXTRACT_BYTE(primaryDNS,0));
    TRACE_MSG(LOG_INFO, fp, "Primary dns : %s\n", command);
-   sprintf(command,"%lu.%lu.%lu.%lu", EXTRACT_BYTE(secondaryDNS,3), EXTRACT_BYTE(secondaryDNS,2), \
+   snprintf(command, sizeof(command), "%lu.%lu.%lu.%lu", EXTRACT_BYTE(secondaryDNS,3), EXTRACT_BYTE(secondaryDNS,2), \
    EXTRACT_BYTE(secondaryDNS,1), EXTRACT_BYTE(secondaryDNS,0));
    TRACE_MSG(LOG_INFO, fp, "Secondary dns : %s\n", command);
    memset(command, 0,sizeof(command));
