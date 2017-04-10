@@ -300,7 +300,7 @@ void BlockWifiChannels(char * channels)
             {
                iface_names[iface_count] = (char *) malloc(strlen(iface_section->e.name) + 1);
                memset(iface_names[iface_count], 0, strlen(iface_section->e.name) + 1);
-               strncpy(iface_names[iface_count], iface_section->e.name, strlen(iface_section->e.name));
+               snprintf(iface_names[iface_count], strlen(iface_section->e.name), "%s", iface_section->e.name);
                iface_names[iface_count++][strlen(iface_section->e.name)] = '\0';
                iface_name = iface_section->e.name;
                break;
@@ -413,7 +413,6 @@ void ChannelChangeCallback(
          return;
       }
 
-      strtok(wifi_channel, "\n");
       if(channel >= low_channel && channel <= high_channel)
       {
          BlockWifiChannels(wifi_channel);

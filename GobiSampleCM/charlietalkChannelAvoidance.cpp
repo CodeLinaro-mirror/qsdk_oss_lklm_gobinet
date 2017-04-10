@@ -110,7 +110,7 @@ ULONG ConfigureWifiChannelList(const char *ifname, UINT8 *channel, INT32 count)
    }
 
    memset(&iwr, 0, sizeof(iwr));
-   strncpy(iwr.ifr_name, ifname, sizeof(iwr.ifr_name));
+   snprintf(iwr.ifr_name, sizeof(iwr.ifr_name),"%s", ifname);
    iwr.u.data.pointer = (void *) &req;
    iwr.u.data.length = (sizeof(struct ieee80211req_athdbg));
 
@@ -167,7 +167,7 @@ ULONG SetWifiChannelBlockingMode(const char *wname)
 
    memset(&iwr, 0, sizeof(iwr));
    memset(&mode, 0, sizeof(mode));
-   strncpy(iwr.ifr_name, wname, IFNAMSIZ);
+   snprintf(iwr.ifr_name, IFNAMSIZ, "%s", wname);
    iwr.u.mode = OL_ATH_PARAM_ACS_BLOCK_MODE | OL_ATH_PARAM_SHIFT;
    mode = BLOCK_MODE;
    memcpy(iwr.u.name + sizeof(unsigned int), &mode, sizeof(mode));
@@ -203,7 +203,7 @@ int TriggerAutomaticChannelSelection(const char *ath_interface)
    }
 
    memset(&iwr, 0, sizeof(iwr));
-   strncpy(iwr.ifr_name, ath_interface, sizeof(iwr.ifr_name));
+   snprintf(iwr.ifr_name, sizeof(iwr.ifr_name), "%s", ath_interface);
    iwr.u.freq.e = 0;
    iwr.u.freq.m = 0; /* setting channel as 0 will trigger ACS */
 
