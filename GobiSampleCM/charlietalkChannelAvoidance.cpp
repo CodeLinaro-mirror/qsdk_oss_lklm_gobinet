@@ -116,7 +116,7 @@ ULONG ConfigureWifiChannelList(const char *ifname, UINT8 *channel, INT32 count)
 
    req.cmd = IEEE80211_DBGREQ_BLOCK_ACS_CHANNEL;
 
-   chanlist.chan = channel;
+   memcpy(chanlist.chan,channel,sizeof(chanlist.chan));
    chanlist.n_chan = count;
    req.data.param[0] = (int )&chanlist;
 
