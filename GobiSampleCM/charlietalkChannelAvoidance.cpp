@@ -51,6 +51,7 @@
 #include <string.h>
 #include <errno.h>
 #include <endian.h>
+#include <sys/types.h>
 
 #if __BYTE_ORDER == __BIG_ENDIAN
 #define _BYTE_ORDER _BIG_ENDIAN
