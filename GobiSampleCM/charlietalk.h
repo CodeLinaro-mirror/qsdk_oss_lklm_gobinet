@@ -52,7 +52,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#if defined(__GLIBC__) || defined(__UCLIBC__)
 #include <error.h>
+#endif
 #include <errno.h>
 #include <signal.h>
 #include <string.h>
