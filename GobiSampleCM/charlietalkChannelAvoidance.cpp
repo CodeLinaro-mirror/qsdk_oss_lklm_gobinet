@@ -100,7 +100,7 @@ ULONG ConfigureWifiChannelList(const char *ifname, UINT8 *channel, INT32 count)
    struct iwreq iwr = { 0 };
    struct ieee80211req_athdbg req = { 0 };
 
-   ieee80211_user_chanlist_t chanlist;
+   ieee80211_user_chanlist_t chanlist = { 0 };
 
    memset(&req, 0, sizeof(struct ieee80211req_athdbg));
 
