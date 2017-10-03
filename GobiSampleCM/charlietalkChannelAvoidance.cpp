@@ -123,7 +123,11 @@ ULONG ConfigureWifiChannelList(const char *ifname, UINT8 *channel, INT32 count)
       memory if chan is of type character type */
    if(chanlist.chan == NULL)
    {
-      chanlist.chan = (UINT8 *) malloc(sizeof(UINT8) * (count));
+      if((chanlist.chan = (UINT8 *) malloc(sizeof(UINT8) * (count))) == NULL)
+      {
+         TRACE_MSG(LOG_INFO, fp, "ChannelBlock: memory allocation failure\n");
+         return -1;
+      }
       char_ptr = 1;
    }
 
