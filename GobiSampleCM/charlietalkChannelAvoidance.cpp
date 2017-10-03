@@ -97,6 +97,7 @@ RETURN VALUE:
 ULONG ConfigureWifiChannelList(const char *ifname, UINT8 *channel, INT32 count)
 {
    INT32 sock = 0, i;
+   INT32 char_ptr = 0;
    struct iwreq iwr = { 0 };
    struct ieee80211req_athdbg req = { 0 };
 
@@ -117,6 +118,15 @@ ULONG ConfigureWifiChannelList(const char *ifname, UINT8 *channel, INT32 count)
 
    req.cmd = IEEE80211_DBGREQ_BLOCK_ACS_CHANNEL;
 
+   /* chan memeber of ieee80211_user_chanlist_t structure is of type character pointer
+      in previous version and character array in later version. we need to allocate
+      memory if chan is of type character type */
+   if(chanlist.chan == NULL)
+   {
+      chanlist.chan = (UINT8 *) malloc(sizeof(UINT8) * (count));
+      char_ptr = 1;
+   }
+
    memcpy(chanlist.chan,channel,sizeof(chanlist.chan));
    chanlist.n_chan = count;
    req.data.param[0] = (int )&chanlist;
@@ -124,8 +134,15 @@ ULONG ConfigureWifiChannelList(const char *ifname, UINT8 *channel, INT32 count)
    if(ioctl(sock, IEEE80211_IOCTL_DBGREQ, &iwr) < 0)
    {
       TRACE_MSG(LOG_INFO, fp, "ChannelBlock: Set block channel list  failed\n");
+
+      if(char_ptr)
+         free(chanlist.chan);
+
       return -1;
    }
+
+   if(char_ptr)
+      free(chanlist.chan);
 
    if(!channel[0])
    {
